@@ -1,4 +1,4 @@
-# My project
+# Aula Zero: Invasión
 
 Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba **al pulsar Play, sin build**, con las gafas por Quest Link.
 
@@ -6,7 +6,7 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 - **SalaMesh** (`Assets/SalaMesh/SalaMesh.unity`): prueba de la sala y de las manos: apuntar y lanzar pelotas, sin mandos.
 
 ## Abrirlo en otro PC
-1. Instalar Unity **6000.5.0f1** y clonar: `git clone https://github.com/henrypebesbperu/My-project.git`
+1. Instalar Unity **6000.5.0f1** y clonar: `git clone https://github.com/henrypebesbperu/SGI-AulaZero.git`
 2. Abrir la carpeta con Unity Hub. La primera vez tarda, porque descarga los paquetes de Meta.
 3. Si Unity pregunta por **Meta XR Feature Set**, responder **Yes**.
 
