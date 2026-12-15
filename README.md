@@ -1,13 +1,35 @@
 # My project
 
-Proyecto de prueba (Unity 6000.5.0f1 + Meta XR SDK 210) que muestra, **al pulsar Play y sin build**, la malla de la sala escaneada con un Meta Quest 3.
+Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba **al pulsar Play, sin build**, con las gafas por Quest Link.
+
+- **Aula Zero: Invasión** (`Assets/AulaZero/AulaZero.unity`): el juego, en desarrollo. Se juega **solo con las manos**.
+- **SalaMesh** (`Assets/SalaMesh/SalaMesh.unity`): la primera prueba de detección de la sala, con mandos.
+
+## Abrirlo en otro PC
+1. Instalar Unity **6000.5.0f1** y clonar: `git clone https://github.com/henrypebesbperu/My-project.git`
+2. Abrir la carpeta con Unity Hub. La primera vez tarda, porque descarga los paquetes de Meta.
+3. Si Unity pregunta por **Meta XR Feature Set**, responder **Yes**.
 
 ## Preparación (una vez)
 1. **En el visor, fuera de Link:** Ajustes › Entorno físico › Configuración del espacio, y escanear la sala. Por Link no se puede escanear.
 2. **En el PC, app Meta Horizon Link:** Settings › Developer (o Beta), activar **Spatial Data over Meta Quest Link** y **Passthrough over Meta Quest Link**. Meta Horizon Link debe ser el runtime OpenXR activo.
-3. Reiniciar Unity después de cambiar esos ajustes.
+3. **En el visor:** Ajustes › Seguimiento del movimiento, activar el **seguimiento de manos**.
+4. Reiniciar Unity después de cambiar esos ajustes.
 
-## Uso
+## Aula Zero
+**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. Se ven las dos manos y cada superficie de la sala con su color, nombre y medidas.
+
+**Sin gafas:** con Link cerrado, Play carga una sala de prueba a los 3 s.
+
+| Control | Qué hace |
+|---|---|
+| Mantener juntos índice y pulgar (0,6 s) | Muestra u oculta la depuración de la sala |
+| Tecla M | Lo mismo, desde el teclado |
+| WASD y botón derecho del ratón | Moverse y mirar, solo sin gafas |
+
+Los números ajustables están en `Assets/AulaZero/Resources/GameSettings.asset`. Los mensajes de la consola empiezan por `[AULA]`.
+
+## SalaMesh
 1. Conectar el visor por Quest Link (cable o Air Link) y entrar en Link.
 2. Abrir `Assets/SalaMesh/SalaMesh.unity` y pulsar **Play**.
 3. Ponerse el visor: la malla se ve muy tenue sobre la sala real. El panel de estado se oculta a los 10 s de detectar la sala.
@@ -21,8 +43,8 @@ Proyecto de prueba (Unity 6000.5.0f1 + Meta XR SDK 210) que muestra, **al pulsar
 
 Para verla más o menos en reposo: `Assets/SalaMesh/MallaSala.mat`, propiedad `_BaseAlpha` (0 = invisible).
 
-Si algo falta, el panel y la consola (`[SALA]`) indican qué hacer. La app nunca muestra salas de ejemplo.
+Si algo falta, el panel y la consola (`[SALA]`) indican qué hacer. Esta escena nunca muestra salas de ejemplo.
 
-Si Unity pregunta por **Meta XR Feature Set**, responder **Yes**. Para repetir la configuración: menú **Sala › Configurar proyecto**.
+Para repetir la configuración: menú **Sala › Configurar proyecto**.
 
 > La malla es la del último escaneo; no se actualiza en vivo si se mueven muebles.
