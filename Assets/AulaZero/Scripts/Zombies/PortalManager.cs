@@ -1,0 +1,238 @@
+using System.Collections.Generic;
+using System.Linq;
+using Meta.XR.MRUtilityKit;
+using UnityEngine;
+
+namespace AulaZero
+{
+    /// <summary>
+    /// Sitios por los que salen los zombis: puertas y ventanas de la sala, y portales en las paredes. El jugador los
+    /// coloca manteniendo una pinza mientras apunta a una pared (sobre uno suyo, lo quita); si no hay ninguno suyo, se
+    /// eligen solos. Con la palma al cielo se cierran y se abren todos a la vez.
+    /// </summary>
+    public class PortalManager : MonoBehaviour
+    {
+        const float ExitDistance = 0.6f;     // de la pared al punto donde el zombi echa a andar (m)
+        const float ExitTolerance = 0.35f;   // margen para que ese punto esté libre
+        const float WallStep = 0.4f;         // separación de los sitios que se prueban en cada pared
+        const float MinSpacing = 1f;
+        const float MaxPlaceShift = 0.75f;   // cuánto se puede desplazar para encontrar hueco
+        const float MaxPlaceDistance = 10f;
+
+        public Material material;
+
+        readonly List<Portal> m_Portals = new();
+        Portal m_Last;
+        LineRenderer m_Pointer;
+        Material m_PointerMaterial;
+        float m_PinchTime, m_PalmTime;
+
+        /// <summary>Falso mientras el jugador los tiene todos cerrados.</summary>
+        public bool AreOpen { get; private set; } = true;
+        public int Count => m_Portals.Count;
+        public IReadOnlyList<Portal> Portals => m_Portals;
+
+        void Awake()
+        {
+            m_PointerMaterial = new Material(Shader.Find("Sprites/Default"));
+            m_Pointer = new GameObject("Puntero").AddComponent<LineRenderer>();
+            m_Pointer.transform.SetParent(transform, false);
+            m_Pointer.sharedMaterial = m_PointerMaterial;
+            m_Pointer.widthMultiplier = 0.006f;
+            m_Pointer.enabled = false;
+        }
+
+        void OnDestroy() => Destroy(m_PointerMaterial);
+
+        void OnEnable()
+        {
+            RoomNavMesh.Ready += Rebuild;
+            if (RoomNavMesh.IsReady) Rebuild();
+        }
+
+        void OnDisable() => RoomNavMesh.Ready -= Rebuild;
+
+        void Rebuild()
+        {
+            Remove(_ => true);
+            if (!RoomNavMesh.IsReady) return;
+            foreach (var door in RoomModel.Of(SurfaceType.Door)) AddOpening(door, PortalKind.Door);
+            foreach (var window in RoomModel.Of(SurfaceType.Window)) AddOpening(window, PortalKind.Window);
+            AddAutomatic();
+            Debug.Log("[AULA] Portales: " + string.Join(", ", m_Portals.GroupBy(p => p.Kind).Select(g => $"{g.Key} {g.Count()}")));
+        }
+
+        void AddOpening(RoomSurface surface, PortalKind kind)
+        {
+            float bottom = Mathf.Max(surface.Center.y - surface.Size.y * 0.5f, RoomModel.FloorY);
+            if (kind == PortalKind.Door) bottom = RoomModel.FloorY;
+            var position = new Vector3(surface.Center.x, bottom, surface.Center.z);
+            TryAdd(kind, position, surface.Normal, new Vector2(surface.Size.x, surface.Center.y + surface.Size.y * 0.5f - bottom));
+        }
+
+        /// <summary>Portales en las paredes, repartidos, hasta llegar a los que pide GameSettings.</summary>
+        void AddAutomatic()
+        {
+            var spots = new List<(Vector3 position, Vector3 normal)>();
+            foreach (var wall in RoomModel.Of(SurfaceType.Wall))
+            {
+                var along = wall.Transform.right;
+                float half = wall.Size.x * 0.5f - 0.5f;
+                for (float x = -half; x <= half; x += WallStep)
+                {
+                    var point = wall.Center + along * x;
+                    spots.Add((new Vector3(point.x, RoomModel.FloorY, point.z), wall.Normal));
+                }
+            }
+            for (int i = spots.Count; i > 0 && m_Portals.Count < GameSettings.Instance.autoPortals; i--)
+            {
+                int pick = Random.Range(0, i);
+                var (position, normal) = spots[pick];
+                spots[pick] = spots[i - 1];
+                TryAdd(PortalKind.Wall, position, normal, WallSize);
+            }
+        }
+
+        static Vector2 WallSize
+        {
+            get
+            {
+                float height = Zombie.HeightFor(RoomModel.CeilingHeight);
+                return new Vector2(height * 0.75f, height * 1.2f);
+            }
+        }
+
+        bool TryAdd(PortalKind kind, Vector3 position, Vector3 normal, Vector2 size)
+        {
+            normal = new Vector3(normal.x, 0f, normal.z).normalized;
+            var floor = new Vector3(position.x, RoomModel.FloorY, position.z);
+            if (m_Portals.Any(p => Flat(p.Base - floor).magnitude < MinSpacing)) return false;
+            // Tiene que haber suelo libre delante y camino hasta el jugador
+            if (!RoomNavMesh.TryNearest(floor + normal * ExitDistance, ExitTolerance, out var exit) ||
+                !RoomNavMesh.ReachesPlayer(exit)) return false;
+            exit.y = RoomModel.FloorY;
+            m_Portals.Add(Portal.Create(transform, material, kind, position, normal, exit, size));
+            return true;
+        }
+
+        void Remove(System.Predicate<Portal> which)
+        {
+            foreach (var portal in m_Portals.FindAll(which)) Destroy(portal.gameObject);
+            m_Portals.RemoveAll(which);
+        }
+
+        // ---------------------------------------------------------------- uso
+
+        /// <summary>Elige un portal libre, sin repetir el último si hay otro.</summary>
+        public bool TryPick(out Portal portal)
+        {
+            var free = m_Portals.FindAll(p => !p.IsBusy);
+            if (free.Count > 1) free.Remove(m_Last);
+            portal = free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
+            if (portal != null) m_Last = portal;
+            return portal != null;
+        }
+
+        public void SetOpen(bool open)
+        {
+            AreOpen = open;
+            if (!open) foreach (var portal in m_Portals) portal.Close();
+        }
+
+        /// <summary>Pone un portal en la pared señalada o, si ya hay uno del jugador ahí, lo quita.</summary>
+        public bool PlaceOrRemove(Ray ray)
+        {
+            if (!TryHitWall(ray, out var point, out var normal)) return false;
+            var mine = m_Portals.Find(p => p.Kind == PortalKind.Placed && Flat(p.Base - point).magnitude < MinSpacing * 0.6f);
+            if (mine != null) Remove(p => p == mine);
+            else
+            {
+                // Los automáticos dejan sitio a los del jugador
+                Remove(p => p.Kind == PortalKind.Wall);
+                if (!TryPlaceNear(new Vector3(point.x, RoomModel.FloorY, point.z), normal))
+                {
+                    if (!HasPlaced) AddAutomatic();
+                    return false;
+                }
+            }
+            if (!HasPlaced) AddAutomatic();
+            Sfx.Play(Sfx.Portal, point, 0.6f);
+            return true;
+        }
+
+        /// <summary>Si ahí no cabe (un mueble, otro portal), prueba hacia los lados de la pared.</summary>
+        bool TryPlaceNear(Vector3 point, Vector3 normal)
+        {
+            var along = Vector3.Cross(Vector3.up, normal).normalized;
+            for (float offset = 0f; offset <= MaxPlaceShift; offset += 0.15f)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var spot = point + along * (offset * side);
+                if (RoomModel.Room.IsPositionInRoom(spot + normal * 0.1f + Vector3.up * 0.5f, false) &&
+                    TryAdd(PortalKind.Placed, spot, normal, WallSize)) return true;
+            }
+            return false;
+        }
+
+        public void RemovePlaced()
+        {
+            Remove(p => p.Kind == PortalKind.Placed);
+            if (RoomNavMesh.IsReady) AddAutomatic();
+        }
+
+        bool HasPlaced => m_Portals.Exists(p => p.Kind == PortalKind.Placed);
+
+        static bool TryHitWall(Ray ray, out Vector3 point, out Vector3 normal)
+        {
+            point = normal = default;
+            var walls = new LabelFilter(MRUKAnchor.SceneLabels.WALL_FACE | MRUKAnchor.SceneLabels.INNER_WALL_FACE);
+            if (!RoomModel.Room.Raycast(ray, MaxPlaceDistance, walls, out var hit)) return false;
+            (point, normal) = (hit.point, hit.normal);
+            return true;
+        }
+
+        void Update()
+        {
+            bool playing = RoomNavMesh.IsReady && Player.IsPlaying;
+            UpdatePlacing(playing);
+            UpdatePalm(playing);
+        }
+
+        void UpdatePlacing(bool playing)
+        {
+            var hand = Hand.Right.Pinching ? Hand.Right : Hand.Left;
+            bool pinching = playing && hand.Pinching && hand.State.hasPointer && hand.Pose != HandPose.Pistol && !hand.PalmToFace;
+            float seconds = GameSettings.Instance.placePortalSeconds;
+            if (!pinching) m_PinchTime = 0f;
+            bool wall = TryHitWallIf(pinching, hand.State.pointer, out var point);
+            m_Pointer.enabled = pinching && wall && m_PinchTime < seconds;
+            if (!pinching || !wall) return;
+
+            m_Pointer.SetPosition(0, hand.State.palm);
+            m_Pointer.SetPosition(1, point);
+            m_Pointer.startColor = m_Pointer.endColor = Color.Lerp(new Color(1f, 1f, 1f, 0.4f), new Color(0.8f, 0.2f, 1f, 1f), m_PinchTime / seconds);
+            float before = m_PinchTime;
+            m_PinchTime += Time.deltaTime;
+            if (before < seconds && m_PinchTime >= seconds && !PlaceOrRemove(hand.State.pointer))
+                Sfx.Play(Sfx.Hurt, point, 0.6f);   // ahí no cabe
+        }
+
+        static bool TryHitWallIf(bool condition, Ray ray, out Vector3 point)
+        {
+            point = default;
+            return condition && TryHitWall(ray, out point, out _);
+        }
+
+        void UpdatePalm(bool playing)
+        {
+            float before = m_PalmTime, seconds = GameSettings.Instance.palmUpSeconds;
+            m_PalmTime = playing && ((Hand.Left.PalmUp && Hand.Left.Pose == HandPose.Open) ||
+                                     (Hand.Right.PalmUp && Hand.Right.Pose == HandPose.Open)) ? before + Time.deltaTime : 0f;
+            if (before >= seconds || m_PalmTime < seconds) return;
+            SetOpen(!AreOpen);
+            Sfx.Play(AreOpen ? Sfx.Portal : Sfx.Respawn, Camera.main.transform.position, 0.7f);
+        }
+
+        static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);
+    }
+}

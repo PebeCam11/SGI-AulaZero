@@ -9,6 +9,7 @@ Shader "AulaZero/Zombi"
         _PantsColor ("Pantalón", Color) = (0.21, 0.27, 0.43, 1)
         [HDR] _Glow ("Brillo propio", Color) = (0, 0, 0, 1)
         _Flash ("Destello al recibir daño", Range(0, 1)) = 0
+        _ClipPlane ("Plano de corte (normal, distancia)", Vector) = (0, 0, 0, 1)
     }
     SubShader
     {
@@ -22,6 +23,7 @@ Shader "AulaZero/Zombi"
         CBUFFER_START(UnityPerMaterial)
             half4 _SkinColor, _ShirtColor, _PantsColor, _Glow;
             half _Flash;
+            float4 _ClipPlane;   // lo que queda detrás no se ve: sale de la pared
         CBUFFER_END
 
         struct Attributes
@@ -38,6 +40,7 @@ Shader "AulaZero/Zombi"
             float3 normal : TEXCOORD0;
             float3 view : TEXCOORD1;
             half3 albedo : TEXCOORD2;
+            float clipDistance : TEXCOORD3;
             UNITY_VERTEX_OUTPUT_STEREO
         };
 
@@ -50,6 +53,7 @@ Shader "AulaZero/Zombi"
             output.position = TransformWorldToHClip(world);
             output.normal = TransformObjectToWorldNormal(input.normal);
             output.view = GetWorldSpaceViewDir(world);
+            output.clipDistance = dot(_ClipPlane.xyz, world) + _ClipPlane.w;
             half part = input.color.a;
             half3 tint = part > 0.8 ? _SkinColor.rgb : part > 0.5 ? _ShirtColor.rgb : part > 0.16 ? _PantsColor.rgb : half3(1, 1, 1);
             output.albedo = input.color.rgb * tint;
@@ -67,6 +71,7 @@ Shader "AulaZero/Zombi"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                clip(input.clipDistance);
                 half3 normal = normalize(input.normal);
                 Light light = GetMainLight();
                 half wrap = dot(normal, light.direction) * 0.5 + 0.5;
@@ -85,7 +90,7 @@ Shader "AulaZero/Zombi"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            half Frag(Varyings input) : SV_Target { return input.position.z; }
+            half Frag(Varyings input) : SV_Target { clip(input.clipDistance); return input.position.z; }
             ENDHLSL
         }
     }

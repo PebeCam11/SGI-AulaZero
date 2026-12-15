@@ -7,7 +7,7 @@ namespace AulaZero
 {
     /// <summary>
     /// Vista de depuración: cada plano y mueble con su color, nombre y medidas, y la malla de las gafas completa.
-    /// Empieza según GameSettings.showRoomDebug y se cambia con la tecla M. Oculta, la sala conserva sus colisiones.
+    /// Empieza según GameSettings.showRoomDebug y se cambia con la tecla M o desde el menú. Oculta, la sala conserva sus colisiones.
     /// </summary>
     public class RoomDebugView : MonoBehaviour
     {
@@ -42,6 +42,8 @@ namespace AulaZero
         readonly List<(TextMesh text, RoomSurface surface)> m_Labels = new();
         GameSettings m_Settings;
         bool m_Show, m_LastSetting;
+
+        public bool IsVisible => m_Show;
 
         void OnEnable()
         {
@@ -113,7 +115,11 @@ namespace AulaZero
 
         void Update()
         {
-            if (Keyboard.current == null || !Keyboard.current.mKey.wasPressedThisFrame) return;
+            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) Toggle();
+        }
+
+        public void Toggle()
+        {
             m_Show = !m_Show;
             Apply();
         }

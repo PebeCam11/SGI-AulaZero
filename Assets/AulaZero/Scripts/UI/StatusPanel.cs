@@ -27,20 +27,9 @@ namespace AulaZero
         void Create()
         {
             m_Text = WorldText.Create("Texto", transform, 0.035f);
-            var background = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            background.name = "Fondo";
-            Destroy(background.GetComponent<Collider>());
-            m_Background = background.transform;
-            m_Background.SetParent(m_Text.transform, false);
-            m_Background.localPosition = Vector3.forward * 0.01f;
-            var renderer = background.GetComponent<MeshRenderer>();
-            var material = new Material(Shader.Find("Hidden/Internal-Colored")) { color = new Color(0f, 0f, 0f, 0.75f) };
-            // Visible aunque haya una pared más cerca que el panel, igual que el texto
-            material.SetInt("_ZWrite", 0);
-            material.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
-            renderer.material = material;
             // Por delante de las etiquetas de la sala, y el texto por delante del fondo
-            renderer.sortingOrder = 10;
+            m_Background = WorldText.CreateBackground("Fondo", m_Text.transform, new Color(0f, 0f, 0f, 0.75f), 10).transform;
+            m_Background.localPosition = Vector3.forward * 0.01f;
             m_Text.GetComponent<MeshRenderer>().sortingOrder = 11;
         }
 

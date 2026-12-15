@@ -30,7 +30,7 @@ namespace AulaZero
         [Tooltip("Zombis a la vez en la sala.")]
         [Range(0, 12)] public int maxZombies = 3;
         [Tooltip("Segundos desde que se detecta la sala hasta el primero.")]
-        [Range(0f, 30f)] public float firstZombieDelay = 4f;
+        [Range(0f, 30f)] public float firstZombieDelay = 6f;
         [Tooltip("Segundos entre uno y el siguiente.")]
         [Range(0.5f, 30f)] public float zombieInterval = 4f;
         [Tooltip("Distancia mínima (m) al jugador al aparecer, si la sala lo permite.")]
@@ -48,19 +48,60 @@ namespace AulaZero
         [Range(30f, 720f)] public float zombieTurnSpeed = 180f;
         [Tooltip("Distancia (m) al jugador a la que se para.")]
         [Range(0.5f, 2f)] public float zombieStopDistance = 1f;
-        [Tooltip("Distancia (m) que guardan entre ellos.")]
-        [Range(0.2f, 1.5f)] public float zombieSeparation = 0.6f;
+        [Tooltip("Radio (m) del cuerpo: margen que deja con los muebles.")]
+        [Range(0.1f, 0.5f)] public float zombieRadius = 0.22f;
         [Range(0.2f, 3f)] public float zombieRiseSeconds = 0.9f;
         [Range(0.5f, 6f)] public float zombieDeathSeconds = 2.2f;
 
-        [Header("Disparo provisional")]
+        [Header("Zombis · ataque")]
+        [Tooltip("Vida que quita cada golpe.")]
+        [Range(0f, 100f)] public float zombieDamage = 10f;
+        [Tooltip("Segundos entre golpes.")]
+        [Range(0.3f, 5f)] public float zombieAttackInterval = 1.5f;
+        [Tooltip("Distancia (m) hasta la que alcanza un golpe.")]
+        [Range(0.5f, 2.5f)] public float zombieAttackRange = 1.2f;
+
+        [Header("Jugador")]
+        [Range(10f, 500f)] public float playerHealth = 100f;
+        [Tooltip("Segundos desde que muere hasta que reaparece.")]
+        [Range(1f, 15f)] public float respawnSeconds = 5f;
+
+        [Header("Portales")]
+        [Tooltip("Portales en total que se buscan al detectar la sala, con las puertas y ventanas.")]
+        [Range(0, 10)] public int autoPortals = 4;
+        [Tooltip("Segundos de aviso (grieta, luz y gruñido) antes de abrirse.")]
+        [Range(0.5f, 6f)] public float portalWarningSeconds = 2f;
+        [Range(1f, 10f)] public float portalOpenSeconds = 3f;
+        [Tooltip("Segundos de pinza apuntando a una pared para poner un portal.")]
+        [Range(0.2f, 3f)] public float placePortalSeconds = 0.7f;
+        [Tooltip("Segundos con la palma al cielo para cerrar o abrir todos.")]
+        [Range(0.3f, 3f)] public float palmUpSeconds = 1f;
+
+        [Header("Oclusión")]
+        [Tooltip("Qué cosas reales tapan a los zombis.")]
+        public OcclusionMode occlusion = OcclusionMode.RoomAndHands;
+
+        [Header("Sangre")]
+        [Tooltip("0 sin sangre, 1 normal, 2 mucha.")]
+        [Range(0, 2)] public int bloodAmount = 1;
+        [Tooltip("Manchas a la vez; al pasarse desaparecen las más antiguas.")]
+        [Range(10, 200)] public int maxStains = 60;
+        [Tooltip("Segundos que gotea una mancha del techo.")]
+        [Range(0f, 60f)] public float ceilingDripSeconds = 10f;
+
+        [Header("Disparo")]
         [Range(1f, 200f)] public float shotDamage = 25f;
-        [Tooltip("Radio (m) alrededor del rayo en el que también se acierta.")]
-        [Range(0.01f, 0.5f)] public float aimAssistRadius = 0.12f;
+        [Tooltip("Grados alrededor de la línea de tiro en los que también se acierta.")]
+        [Range(0f, 20f)] public float aimAssistDegrees = 8f;
+        [Tooltip("Segundos mínimos entre disparos con el pulgar.")]
+        [Range(0.05f, 2f)] public float shotInterval = 0.2f;
+        [Tooltip("Dispara solo mientras se apunta, sin bajar el pulgar.")]
+        public bool autoFire;
+        [Range(0.1f, 2f)] public float autoFireInterval = 0.4f;
 
         [Header("Panel de estado")]
         [Tooltip("Segundos que se ve el panel después de detectar la sala.")]
-        [Range(1f, 60f)] public float panelSeconds = 12f;
+        [Range(1f, 60f)] public float panelSeconds = 6f;
         [Range(0.5f, 3f)] public float panelDistance = 1.3f;
 
         [Header("Manos")]
@@ -68,8 +109,24 @@ namespace AulaZero
         [Range(0f, 1f)] public float pinchActivate = 0.9f;
         [Tooltip("Fuerza por debajo de la cual se suelta.")]
         [Range(0f, 1f)] public float pinchRelease = 0.6f;
+        [Tooltip("Distancia (m) entre pulgar e índice que activa la pinza si las gafas no dan la fuerza.")]
+        [Range(0.01f, 0.1f)] public float pinchActivateDistance = 0.035f;
+        [Range(0.01f, 0.1f)] public float pinchReleaseDistance = 0.05f;
+        [Tooltip("Un dedo está estirado por encima de este valor (0 cerrado, 1 recto).")]
+        [Range(0.5f, 1f)] public float fingerOpen = 0.68f;
+        [Tooltip("Un dedo está cerrado por debajo de este valor.")]
+        [Range(0f, 0.5f)] public float fingerClosed = 0.4f;
+        [Tooltip("Distancia (m) del pulgar al índice a la que dispara la pistola.")]
+        [Range(0.01f, 0.1f)] public float thumbDownDistance = 0.035f;
+        [Tooltip("Distancia a la que el pulgar vuelve a estar listo.")]
+        [Range(0.01f, 0.1f)] public float thumbUpDistance = 0.05f;
         [Tooltip("Segundos sin ver ninguna mano antes de avisar.")]
         [Range(2f, 60f)] public float noHandsSeconds = 12f;
+
+        [Header("Menú")]
+        [Tooltip("Segundos con la palma izquierda hacia la cara para abrirlo o cerrarlo.")]
+        [Range(0.2f, 3f)] public float menuPalmSeconds = 0.8f;
+        [Range(0.3f, 1f)] public float menuDistance = 0.5f;
 
         [Header("Editor sin gafas")]
         [Tooltip("Sala de ejemplo de Meta: 0, 3 y 6 dormitorios; 1, 2, 5 y 7 salones; 4 vacía; 8 y 9 oficinas.\nSin puerta: 2, 4, 5, 6 y 8. La 1 tiene un lado abierto.")]
@@ -85,6 +142,17 @@ namespace AulaZero
         void OnValidate() => Changed?.Invoke();
 
         static GameSettings s_Instance;
+        static string s_Initial;   // valores al pulsar Play
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Remember() => s_Initial = JsonUtility.ToJson(Instance);
+
+        /// <summary>Vuelve a los valores que había al pulsar Play.</summary>
+        public void RestoreDefaults()
+        {
+            JsonUtility.FromJsonOverwrite(s_Initial, this);
+            NotifyChanged();
+        }
 
         public static GameSettings Instance
         {

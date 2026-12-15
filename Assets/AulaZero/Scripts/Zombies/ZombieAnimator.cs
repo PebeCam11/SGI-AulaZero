@@ -3,7 +3,7 @@ using UnityEngine;
 namespace AulaZero
 {
     /// <summary>
-    /// Mueve las articulaciones del zombi por código: levantarse, andar, alargar los brazos, encajar un golpe y morir.
+    /// Mueve las articulaciones del zombi por código: levantarse, andar, atacar, encajar un golpe y morir.
     /// Cada pivote está en su articulación y el miembro cuelga hacia -Y.
     /// </summary>
     [RequireComponent(typeof(Zombie))]
@@ -20,7 +20,7 @@ namespace AulaZero
 
         Zombie m_Zombie;
         Vector3 m_LastPosition;
-        float m_Phase, m_Speed, m_Hit, m_Blend;
+        float m_Phase, m_Speed, m_Hit, m_Strike, m_Blend;
         // Cada zombi anda a su manera
         float m_StrideL, m_StrideR, m_HeadTilt, m_ArmOffset;
 
@@ -30,11 +30,12 @@ namespace AulaZero
         void Awake() => m_Zombie = GetComponent<Zombie>();
 
         public void Hit() => m_Hit = 1f;
+        public void Strike() => m_Strike = 1f;
 
         public void Restart()
         {
             m_Phase = Random.value * Mathf.PI * 2f;
-            m_Speed = m_Hit = 0f;
+            m_Speed = m_Hit = m_Strike = 0f;
             m_LastPosition = transform.position;
             float limp = Random.Range(0f, 0.55f);
             (m_StrideL, m_StrideR) = Random.value < 0.5f ? (1f - limp, 1f) : (1f, 1f - limp);
@@ -48,13 +49,14 @@ namespace AulaZero
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             m_Hit = Mathf.MoveTowards(m_Hit, 0f, dt * 5f);
+            m_Strike = Mathf.MoveTowards(m_Strike, 0f, dt * 2.5f);
 
             // El paso sigue lo que avanza de verdad, para que los pies no patinen
             var moved = transform.position - m_LastPosition;
             m_LastPosition = transform.position;
             moved.y = 0f;
             m_Speed = Mathf.Lerp(m_Speed, Mathf.Min(moved.magnitude / dt, 4f), 1f - Mathf.Exp(-10f * dt));
-            m_Phase += dt * (m_Zombie.State == ZombieState.Reaching ? 5f : Mathf.Max(0.8f, m_Speed * StrideRate));
+            m_Phase += dt * (m_Zombie.State == ZombieState.Attacking ? 5f : Mathf.Max(0.8f, m_Speed * StrideRate));
 
             float rate = m_Zombie.State == ZombieState.Dying ? 30f : 14f;
             Pose(m_Zombie.State == ZombieState.Rising ? 1f : 1f - Mathf.Exp(-rate * dt));
@@ -66,8 +68,9 @@ namespace AulaZero
             switch (m_Zombie.State)
             {
                 case ZombieState.Rising: Rise(m_Zombie.Progress); break;
+                case ZombieState.Emerging:
                 case ZombieState.Walking: Walk(); break;
-                case ZombieState.Reaching: Reach(); break;
+                case ZombieState.Attacking: Attack(); break;
                 case ZombieState.Dying: Die(m_Zombie.Progress); break;
             }
         }
@@ -99,13 +102,14 @@ namespace AulaZero
             Bend(jaw, 14f + 4f * slow);
         }
 
-        void Reach()
+        // Brazos por delante; en cada golpe bajan de arriba abajo
+        void Attack()
         {
-            float s = Mathf.Sin(m_Phase);
+            float s = Mathf.Sin(m_Phase), blow = Mathf.Sin(m_Strike * Mathf.PI);
             Root(Vector3.one, Quaternion.identity, Vector3.zero);
-            Bend(torso, 14f - m_Hit * 22f);
+            Bend(torso, 14f - m_Hit * 22f + blow * 22f);
             Bend(head, 8f - m_Hit * 25f, m_HeadTilt);
-            Arms(ArmsForward, s * 18f, -12f, s * 14f);
+            Arms(ArmsForward - Mathf.Lerp(-30f, 60f, m_Strike) * Mathf.Min(1f, blow * 2f), s * 18f * (1f - blow), -12f, s * 14f);
             Legs(6f, -6f, 14f, 14f);
             Bend(jaw, 22f + 12f * Mathf.Abs(s));
         }

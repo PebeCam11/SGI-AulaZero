@@ -17,18 +17,29 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 4. Reiniciar Unity después de cambiar esos ajustes.
 
 ## Aula Zero
-**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. A los 4 s de detectar la sala empiezan a salir zombis del suelo, hasta 3 a la vez, y caminan hacia el jugador. Todavía no atacan ni rodean los muebles.
+**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. A los 6 s de detectar la sala se abre el primer portal. Los zombis salen por puertas, ventanas y paredes, rodean los muebles y pegan de cerca.
 
-**Sin gafas:** con Link cerrado, Play carga una sala de prueba a los 3 s.
+**Sin gafas:** con Link cerrado, Play carga una sala de prueba a los 3 s, con manos manejadas por teclado.
 
-| Control | Qué hace |
-|---|---|
-| Apuntar con la mano y juntar índice y pulgar | Dispara (provisional); un zombi muere con 2 aciertos |
-| Clic izquierdo | Dispara, solo sin gafas |
-| Tecla M | Muestra u oculta la sala detectada: superficies, nombres, medidas y malla |
-| WASD y botón derecho del ratón | Moverse y mirar, solo sin gafas |
+| Gesto | Qué hace | Sin gafas |
+|---|---|---|
+| Mano en pistola y bajar el pulgar (cualquier mano) | Dispara; un zombi muere con 2 aciertos | Clic izquierdo |
+| Palma izquierda abierta hacia la cara, 0,8 s | Abre o cierra el menú; el juego queda en pausa | Tab |
+| Apuntar a una pared y mantener la pinza, 0,7 s | Pone un portal; sobre uno ya puesto, lo quita | Tecla 4 o 3, apuntar con el ratón y mantener el clic |
+| Palma abierta al cielo, 1 s | Cierra todos los portales o los vuelve a abrir | Tecla 6 |
 
-Los números ajustables están en `Assets/AulaZero/Resources/GameSettings.asset`. Los mensajes de la consola empiezan por `[AULA]`.
+Más teclas sin gafas: WASD y botón derecho del ratón para moverse y mirar; 1 pistola, 2 puño, 3 mano abierta, 4 pinza, 5 palma a la cara, 6 palma al cielo (con Mayús, la mano izquierda; repetir la tecla la relaja). Con M se ve la sala detectada.
+
+**Menú:** número, velocidad, tamaño y daño de los zombis, tiempo entre ellos, ayuda al apuntar, sangre, disparo con el pulgar o automático, qué cosas reales tapan a los zombis, portales y vista de la sala detectada. Los botones se pulsan con la punta del índice, o apuntando y cerrando la pinza. Los cambios duran hasta salir de Play.
+
+**Qué usa de la sala real**
+- **Malla y muebles:** rutas de los zombis, oclusión (lo que queda detrás no se ve) y manchas de sangre, que chorrean por las paredes y gotean del techo.
+- **Puertas, ventanas y paredes:** por donde salen los zombis. Antes avisan con luz, una grieta y un gruñido.
+- **Manos:** tapan a los zombis que quedan detrás.
+
+La oclusión usa la malla del escaneo, no el sensor de profundidad: una persona u objeto que se mueva no tapa a los zombis.
+
+Los valores iniciales están en `Assets/AulaZero/Resources/GameSettings.asset`. Los mensajes de la consola empiezan por `[AULA]`.
 
 ## SalaMesh
 1. Conectar el visor por Quest Link (cable o Air Link) y entrar en Link.
