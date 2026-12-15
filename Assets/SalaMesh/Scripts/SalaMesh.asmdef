@@ -1,0 +1,5 @@
+{
+    "name": "SalaMesh",
+    "references": ["Oculus.VR", "meta.xr.mrutilitykit"],
+    "autoReferenced": true
+}
