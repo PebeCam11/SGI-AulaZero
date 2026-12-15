@@ -3,7 +3,7 @@
 Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba **al pulsar Play, sin build**, con las gafas por Quest Link.
 
 - **Aula Zero: Invasión** (`Assets/AulaZero/AulaZero.unity`): el juego, en desarrollo. Se juega **solo con las manos**.
-- **SalaMesh** (`Assets/SalaMesh/SalaMesh.unity`): la primera prueba de detección de la sala, con mandos.
+- **SalaMesh** (`Assets/SalaMesh/SalaMesh.unity`): prueba de la sala y de las manos: apuntar y lanzar pelotas, sin mandos.
 
 ## Abrirlo en otro PC
 1. Instalar Unity **6000.5.0f1** y clonar: `git clone https://github.com/henrypebesbperu/My-project.git`
@@ -35,11 +35,13 @@ Los números ajustables están en `Assets/AulaZero/Resources/GameSettings.asset`
 3. Ponerse el visor: la malla se ve muy tenue sobre la sala real. El panel de estado se oculta a los 10 s de detectar la sala.
 
 ### Comprobar que la sala se ha detectado
-| Mando (cualquiera) | Qué hace |
+Dejar los mandos en la mesa. Junto a cada mano se ve la fuerza de sus pinzas; si no se detecta ninguna, sale un aviso.
+
+| Mano (cualquiera) | Qué hace |
 |---|---|
 | Apuntar | Ilumina la malla alrededor del punto y dice qué superficie es (suelo, pared, mesa…) y a qué distancia |
-| Gatillo | Lanza una pelota que rebota en la sala real |
-| A / X | Muestra u oculta la malla completa |
+| Juntar índice y pulgar | Lanza una pelota que rebota en la sala real |
+| Juntar corazón y pulgar | Muestra u oculta la malla completa |
 
 Para verla más o menos en reposo: `Assets/SalaMesh/MallaSala.mat`, propiedad `_BaseAlpha` (0 = invisible).
 

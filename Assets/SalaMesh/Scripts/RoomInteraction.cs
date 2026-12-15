@@ -5,9 +5,9 @@ using UnityEngine;
 namespace SalaMesh
 {
     /// <summary>
-    /// Comprobación sencilla de la sala detectada, con cualquiera de los dos mandos:
-    /// apuntar ilumina la malla y dice qué superficie es; el gatillo lanza una pelota que rebota en ella;
-    /// A o X muestra u oculta la malla entera.
+    /// Comprobación sencilla de la sala y de las manos, sin mandos: apuntar ilumina la malla y dice qué superficie es;
+    /// juntar índice y pulgar lanza una pelota que rebota en ella; juntar corazón y pulgar muestra u oculta la malla entera.
+    /// Junto a cada mano se ve lo que se detecta de ella.
     /// </summary>
     [RequireComponent(typeof(RoomMeshLoader))]
     public class RoomInteraction : MonoBehaviour
@@ -15,6 +15,12 @@ namespace SalaMesh
         const float MaxDistance = 12f;
         const float LabelTolerance = 0.4f;   // separación admitida entre la malla y el plano o caja que la etiqueta
         const int IgnoreRaycastLayer = 2;
+        const float PinchActivate = 0.9f;
+        const float PinchRelease = 0.6f;
+        const float NoHandsSeconds = 4f;
+
+        public OVRHand left;
+        public OVRHand right;
 
         [Tooltip("Radio (m) de malla que se ilumina alrededor del punto señalado.")]
         public float revealRadius = 0.6f;
@@ -47,7 +53,10 @@ namespace SalaMesh
         readonly Queue<GameObject> m_Balls = new();
         RoomMeshLoader m_Loader;
         OVRCameraRig m_Rig;
-        OVRInput.Controller m_Hand = OVRInput.Controller.RTouch;
+        readonly HandView m_Left = new(), m_Right = new();
+        bool m_UseLeft;
+        float m_Unseen;
+        TextMesh m_Warning;
         LineRenderer m_Ray;
         Transform m_Dot;
         TextMesh m_Label;
@@ -80,6 +89,12 @@ namespace SalaMesh
             m_Dot.localScale = Vector3.one * 0.02f;
 
             m_Label = RoomMeshLoader.NewText("Etiqueta", 0.006f);
+            m_Warning = RoomMeshLoader.NewText("Aviso de manos", 0.008f);
+            m_Warning.color = Color.yellow;
+            m_Warning.text = "No veo tus manos.\n1) Deja los mandos en la mesa y pon las manos delante.\n" +
+                             "2) En las gafas: Ajustes > Seguimiento del movimiento,\nactiva el seguimiento de manos.";
+            m_Warning.gameObject.SetActive(false);
+            if (left == null || right == null) Debug.LogError("[SALA] Faltan las manos en la escena (OVRHandPrefab).");
             SetPointerVisible(false);
             Shader.SetGlobalFloat(s_ShowAll, 0f);
         }
@@ -94,33 +109,110 @@ namespace SalaMesh
 
         void LateUpdate()
         {
-            if (m_Rig == null || m_Loader.CurrentRoom == null) return;
+            if (m_Rig == null || left == null || right == null) return;
+            Step(Read(left), Read(right), Time.deltaTime);
+        }
 
-            // Manda el último mando cuyo gatillo se pulsó; si está apagado, el otro.
-            bool left = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.LTouch);
-            bool right = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, OVRInput.Controller.RTouch);
-            if (left) m_Hand = OVRInput.Controller.LTouch;
-            if (right) m_Hand = OVRInput.Controller.RTouch;
-            if (!OVRInput.IsControllerConnected(m_Hand))
-                m_Hand = m_Hand == OVRInput.Controller.RTouch ? OVRInput.Controller.LTouch : OVRInput.Controller.RTouch;
+        /// <summary>Lo que se lee de una mano en un fotograma.</summary>
+        public struct HandReading
+        {
+            public bool tracked, aiming;
+            public Vector3 position;
+            public Ray ray;
+            public float index, middle;   // fuerza de la pinza con el pulgar, de 0 a 1
+        }
 
-            if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.LTouch) ||
-                OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch))
+        HandReading Read(OVRHand hand)
+        {
+            if (!hand.IsTracked) return default;
+            // La pose de apuntado viene en el espacio de seguimiento
+            var space = m_Rig.trackingSpace;
+            var pose = hand.PointerPose;
+            // El gesto del sistema (palma hacia la cara) también es una pinza: no cuenta
+            bool free = !hand.IsSystemGestureInProgress;
+            return new HandReading
+            {
+                tracked = true,
+                aiming = hand.IsPointerPoseValid && free,
+                position = hand.transform.position,
+                ray = new Ray(space.TransformPoint(pose.localPosition), space.TransformDirection(pose.localRotation * Vector3.forward)),
+                index = free ? hand.GetFingerPinchStrength(OVRHand.HandFinger.Index) : 0f,
+                middle = free ? hand.GetFingerPinchStrength(OVRHand.HandFinger.Middle) : 0f
+            };
+        }
+
+        public void Step(HandReading leftHand, HandReading rightHand, float deltaTime)
+        {
+            var l = m_Left.Update(leftHand, "Izquierda", m_Rig.centerEyeAnchor.position);
+            var r = m_Right.Update(rightHand, "Derecha", m_Rig.centerEyeAnchor.position);
+            WarnIfNoHands(leftHand.tracked || rightHand.tracked, deltaTime);
+            if (m_Loader.CurrentRoom == null) return;
+
+            if (l.middle || r.middle)
             {
                 m_ShowAll = !m_ShowAll;
                 Shader.SetGlobalFloat(s_ShowAll, m_ShowAll ? 1f : 0f);
             }
 
-            if (!OVRInput.IsControllerConnected(m_Hand))
+            // Manda la última mano que pellizcó; si no se ve, la otra.
+            if (l.index) m_UseLeft = true;
+            if (r.index) m_UseLeft = false;
+            if (!(m_UseLeft ? leftHand : rightHand).aiming && (m_UseLeft ? rightHand : leftHand).aiming) m_UseLeft = !m_UseLeft;
+
+            var hand = m_UseLeft ? leftHand : rightHand;
+            if (hand.aiming) Point(hand.ray); else SetPointerVisible(false);
+            if (l.index && leftHand.aiming) ThrowBall(leftHand.ray);
+            if (r.index && rightHand.aiming) ThrowBall(rightHand.ray);
+        }
+
+        void WarnIfNoHands(bool seen, float deltaTime)
+        {
+            m_Unseen = seen ? 0f : m_Unseen + deltaTime;
+            bool warn = m_Unseen > NoHandsSeconds;
+            if (warn && !m_Warning.gameObject.activeSelf)
+                Debug.LogWarning("[SALA] No se ve ninguna mano. Seguimiento de manos activo: " + OVRPlugin.GetHandTrackingEnabled());
+            m_Warning.gameObject.SetActive(warn);
+            if (!warn) return;
+            var head = m_Rig.centerEyeAnchor;
+            m_Warning.transform.position = head.position + head.forward * 1.2f;
+            m_Warning.transform.rotation = head.rotation;
+        }
+
+        /// <summary>Pinzas de una mano y el texto que la acompaña con lo que se detecta.</summary>
+        class HandView
+        {
+            bool m_Index, m_Middle, m_Seen;
+            TextMesh m_Text;
+
+            // Dos umbrales, para que la pinza no parpadee en el límite
+            static bool Pinch(ref bool on, float strength)
             {
-                SetPointerVisible(false);
-                return;
+                bool was = on;
+                on = strength >= (was ? PinchRelease : PinchActivate);
+                return on && !was;
             }
 
-            var hand = m_Hand == OVRInput.Controller.RTouch ? m_Rig.rightControllerAnchor : m_Rig.leftControllerAnchor;
-            var ray = new Ray(hand.position, hand.forward);
-            Point(ray);
-            if (left || right) ThrowBall(ray);
+            public (bool index, bool middle) Update(HandReading hand, string name, Vector3 head)
+            {
+                if (m_Text == null) m_Text = RoomMeshLoader.NewText("Mano " + name, 0.0025f);
+                if (hand.tracked != m_Seen) Debug.Log($"[SALA] Mano {name.ToLower()}: {(hand.tracked ? "detectada" : "perdida")}");
+                m_Seen = hand.tracked;
+
+                bool index = Pinch(ref m_Index, hand.index);
+                // Al pellizcar con el índice, el corazón suele acercarse también: manda el índice
+                bool middle = Pinch(ref m_Middle, hand.middle) && !m_Index;
+
+                m_Text.gameObject.SetActive(hand.tracked);
+                if (hand.tracked)
+                {
+                    m_Text.text = $"{name}\nPinza índice {hand.index * 100f:0} %\nPinza corazón {hand.middle * 100f:0} %";
+                    m_Text.color = m_Index ? Color.green : m_Middle ? Color.cyan : Color.white;
+                    m_Text.transform.position = hand.position + Vector3.up * 0.14f;
+                    var look = m_Text.transform.position - head;
+                    if (look.sqrMagnitude > 0.001f) m_Text.transform.rotation = Quaternion.LookRotation(look, Vector3.up);
+                }
+                return (index, middle);
+            }
         }
 
         void Point(Ray ray)

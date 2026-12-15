@@ -97,7 +97,7 @@ namespace SalaMesh
                 ? $"Malla: {mesh.vertexCount} vértices, {mesh.GetIndexCount(0) / 3} triángulos"
                 : "El escaneo no trae malla completa: se muestran paredes y muebles.\nVuelve a escanear el espacio en el visor.";
             Show($"SALA DETECTADA\n{detail}\nParedes: {walls}   Elementos: {room.Anchors.Count}\n\n" +
-                 "Apunta: qué superficie es   Gatillo: lanzar pelota   A/X: ver toda la malla", !hasMesh);
+                 "Usa las manos, sin mandos. Apunta: qué superficie es\nÍndice y pulgar: lanzar pelota   Corazón y pulgar: ver toda la malla", !hasMesh);
             CurrentRoom = room;
             return true;
         }
