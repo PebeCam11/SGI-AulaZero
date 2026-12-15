@@ -80,7 +80,7 @@ namespace AulaZero
             m_Opened = opened;
             Enter(Stage.Warning);
             PortalOpening?.Invoke(this);
-            Sfx.Play(Sfx.Growl, m_Wall.transform.position);
+            Sfx.Play(Sound.Growl, m_Wall.transform.position);
         }
 
         public void Close()
@@ -116,7 +116,7 @@ namespace AulaZero
             {
                 case Stage.Warning when m_Time >= settings.portalWarningSeconds:
                     Enter(Stage.Opening);
-                    Sfx.Play(Sfx.Portal, m_Wall.transform.position);
+                    Sfx.Play(Sound.Portal, m_Wall.transform.position);
                     break;
                 case Stage.Opening when m_Time >= OpenSeconds:
                     Enter(Stage.Open);

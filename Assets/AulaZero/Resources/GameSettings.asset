@@ -15,7 +15,11 @@ MonoBehaviour:
   headsetWait: 3
   roomRetry: 5
   defaultCeilingHeight: 2.6
-  showRoomDebug: 0
+  roomView: 2
+  meshAlphaStart: 0.9
+  meshAlphaFull: 0.5
+  meshAlphaSoft: 0.18
+  meshRevealSeconds: 2.5
   debugFillAlpha: 0.12
   debugEdgeAlpha: 0.9
   debugLabelHeight: 0.06
@@ -26,25 +30,74 @@ MonoBehaviour:
   zombieCeilingRatio: 0.55
   zombieMinHeight: 0.9
   zombieMaxHeight: 1.6
-  zombieHealth: 50
   zombieSpeed: 0.6
   zombieTurnSpeed: 180
   zombieStopDistance: 1
   zombieRadius: 0.22
   zombieRiseSeconds: 0.9
   zombieDeathSeconds: 2.2
+  zombieTypes:
+  - name: Caminante
+    active: 1
+    health: 50
+    speed: 1
+    color: {r: 0.35, g: 1, b: 0.35, a: 1}
+  - name: Trepador
+    active: 1
+    health: 60
+    speed: 0.9
+    color: {r: 1, g: 0.6, b: 0.15, a: 1}
+  - name: Saltador
+    active: 1
+    health: 35
+    speed: 1.2
+    color: {r: 1, g: 0.25, b: 0.2, a: 1}
+  - name: Reptante
+    active: 1
+    health: 40
+    speed: 0.75
+    color: {r: 0.75, g: 0.4, b: 1, a: 1}
+  climbMaxHeight: 1.15
+  climbSpeed: 0.7
+  jumpMaxHeight: 1
+  jumpMaxWidth: 2.2
+  jumpFromWave: 4
+  hideChance: 0.35
+  hideSeconds: 3
+  nearFadeStart: 0.9
+  nearFadeEnd: 0.35
+  hiddenSilhouette: 0.55
+  bossEveryWaves: 3
+  bossHealthFactor: 10
+  bossDamageFactor: 2.5
+  bossSizeFactor: 1.45
+  bossPoints: 1000
   zombieDamage: 10
   zombieAttackInterval: 1.5
   zombieAttackRange: 1.2
   playerHealth: 100
+  regenDelay: 4
+  regenPerSecond: 4
   respawnSeconds: 5
+  gameMode: 1
+  waveSeconds: 30
+  restSeconds: 8
+  startDifficulty: 1
+  spawnRatePerLevel: 0.25
+  speedPerLevel: 0.08
+  healthPerLevel: 0.15
+  killPoints: 100
+  comboSeconds: 3
+  maxCombo: 5
   autoPortals: 4
   portalWarningSeconds: 2
   portalOpenSeconds: 3
   placePortalSeconds: 0.7
   palmUpSeconds: 1
   occlusion: 2
-  bloodAmount: 1
+  gore: 2
+  bloodColor: 0
+  lowGoreStainSeconds: 10
   maxStains: 60
   ceilingDripSeconds: 10
   shotDamage: 25
@@ -52,8 +105,31 @@ MonoBehaviour:
   shotInterval: 0.2
   autoFire: 0
   autoFireInterval: 0.4
-  panelSeconds: 6
+  powerColor: 0
+  powersAfterMenuSeconds: 0.5
+  beamChargeSeconds: 1.2
+  beamMinCharge: 0.35
+  beamMinDamage: 60
+  beamMaxDamage: 150
+  beamRadius: 0.25
+  beamHandsDistance: 0.28
+  beamCancelDistance: 0.45
+  beamPushSpeed: 0.7
+  shieldSeconds: 4
+  shieldRechargeSeconds: 6
+  shieldDegrees: 75
+  ultimateSeconds: 90
+  ultimateKills: 15
+  ultimateHoldSeconds: 0.5
+  ultimateRadius: 4
+  ultimateBossShare: 0.35
+  ultimatePortalSeconds: 5
+  volume: 0.6
+  adaptivePerformance: 1
+  showPerformance: 0
+  lowFpsShare: 0.85
   panelDistance: 1.3
+  panelMagnetDegrees: 12
   pinchActivate: 0.9
   pinchRelease: 0.6
   pinchActivateDistance: 0.035
@@ -63,8 +139,11 @@ MonoBehaviour:
   thumbDownDistance: 0.035
   thumbUpDistance: 0.05
   noHandsSeconds: 12
+  showHandPose: 0
   menuPalmSeconds: 0.8
-  menuDistance: 0.5
+  menuCloseSeconds: 0.35
+  menuMagnet: 0.035
+  testScan: 2
   testRoom: 9
   eyeHeight: 1.6
   walkSpeed: 2

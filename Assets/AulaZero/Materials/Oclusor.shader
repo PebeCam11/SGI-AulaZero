@@ -1,7 +1,11 @@
 // Solo profundidad: no pinta nada, así que se sigue viendo el passthrough, pero tapa lo virtual que queda detrás.
 Shader "AulaZero/Oclusor"
 {
-    Properties { _Push ("Alejar de la cámara (m)", Range(0, 0.2)) = 0.05 }
+    Properties
+    {
+        _Push ("Alejar de la cámara (m)", Range(0, 0.2)) = 0.05
+        _Stencil ("Marca: 1 impide ver la silueta del zombi que tapa", Float) = 0
+    }
     SubShader
     {
         Tags { "Queue" = "Geometry-10" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -11,7 +15,7 @@ Shader "AulaZero/Oclusor"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
-            float _Push;
+            float _Push, _Stencil;
         CBUFFER_END
 
         struct Attributes { float4 position : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -37,6 +41,7 @@ Shader "AulaZero/Oclusor"
             ZWrite On
             ColorMask 0
             Cull Off
+            Stencil { Ref [_Stencil] Comp Always Pass Replace }
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag

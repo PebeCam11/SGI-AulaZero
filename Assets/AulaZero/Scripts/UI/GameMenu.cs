@@ -1,224 +1,257 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace AulaZero
 {
     /// <summary>
-    /// Menú para cambiar la partida en directo. Se abre y se cierra manteniendo la palma izquierda hacia la cara
-    /// (tecla Tab en el editor) y deja el juego en pausa. Los botones se pulsan con la punta del índice, o apuntando
-    /// y cerrando la pinza; sin gafas, con el ratón.
+    /// Menú de la muñeca: se abre al mirarse la palma izquierda (no con el puño) y se pulsa con un pellizco de la mano
+    /// derecha. Se cierra solo, poco después de girar la muñeca. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar;
+    /// cada opción cambia GameSettings y dura hasta salir de Play.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public class GameMenu : MonoBehaviour
     {
-        const float Width = 0.46f, RowHeight = 0.036f, ButtonHeight = 0.03f, Padding = 0.02f;
-        const float PokeReady = -0.02f, PokeDepth = 0.04f;   // delante del panel se prepara; al cruzarlo, pulsa
+        const float Width = 0.32f, RowHeight = 0.027f, ButtonHeight = 0.023f, Padding = 0.012f, TabHeight = 0.03f;
+        const int Rows = 10;
+        const float Height = TabHeight + Rows * RowHeight + Padding * 3f;
+        const float AboveHand = 0.05f;
+        const float StayFace = 0.35f;        // abierto, basta con que la palma mire más o menos a la cara
+        const float PinchWaitSeconds = 0.5f; // si la derecha está pulsando, espera esto más antes de cerrarse
 
+        static readonly string[] s_Tabs = { "Modo", "Zombis", "Gore", "Poderes", "Depurar" };
+        static float s_BlockedUntil;
+
+        public GameDirector director;
         public PortalManager portals;
-        public RoomDebugView roomView;
         public Blood blood;
 
-        static readonly Color s_Panel = new(0.05f, 0.06f, 0.09f, 0.92f), s_Button = new(0.17f, 0.20f, 0.28f, 1f);
-        static readonly Color s_Hover = new(0.35f, 0.25f, 0.60f, 1f), s_Pressed = new(0.70f, 0.40f, 1.00f, 1f);
+        readonly Transform[] m_Pages = new Transform[s_Tabs.Length];
+        UiPanel m_Panel;
+        Transform m_Page;
+        int m_Tab;
+        float m_RowY, m_PalmTime, m_AwayTime;
 
-        class Button
+        public static bool IsOpen { get; private set; }
+        /// <summary>Con el menú abierto o recién cerrado, los gestos no son poderes.</summary>
+        public static bool BlocksPowers => IsOpen || Time.unscaledTime < s_BlockedUntil;
+        public UiPanel Panel => m_Panel;
+
+        /// <summary>También después de elegir en otro panel: el pellizco no debe hacer nada más.</summary>
+        public static void BlockPowers() => s_BlockedUntil = Time.unscaledTime + GameSettings.Instance.powersAfterMenuSeconds;
+
+        void Awake()
         {
-            public Rect rect;
-            public Action action;
-            public Material material;
-            public float flash;
+            IsOpen = false;
+            s_BlockedUntil = 0f;
         }
-
-        readonly List<Button> m_Buttons = new();
-        readonly List<(TextMesh text, Func<string> value)> m_Values = new();
-        readonly bool[] m_PokeArmed = new bool[2];
-        Transform m_Panel;
-        float m_Height, m_RowY, m_PalmTime;
-
-        public bool IsOpen => m_Panel != null && m_Panel.gameObject.activeSelf;
 
         void OnDisable()
         {
+            IsOpen = false;
             Time.timeScale = 1f;
             // Lo cambiado en el menú vale para esta partida: no debe quedarse en el asset
-            if (m_Panel != null) GameSettings.Instance.RestoreDefaults();
+            GameSettings.Instance.RestoreDefaults();
         }
+
+        // ---------------------------------------------------------------- contenido
 
         void Build()
         {
             var settings = GameSettings.Instance;
-            m_Panel = new GameObject("Panel del menú").transform;
-            m_Panel.SetParent(transform, false);
-            const int rows = 14;
-            m_Height = rows * RowHeight + Padding * 2f;
-            m_RowY = m_Height * 0.5f - Padding - RowHeight * 0.5f;
-            Quad(new Rect(-Width * 0.5f, -m_Height * 0.5f, Width, m_Height), s_Panel, 20);
+            m_Panel = new UiPanel("Panel del menú", transform, new Vector2(Width, Height), 20);
+            float tabWidth = (Width - Padding * 2f) / s_Tabs.Length;
+            for (int i = 0; i < s_Tabs.Length; i++)
+            {
+                int tab = i;
+                var rect = new Rect(-Width * 0.5f + Padding + tabWidth * i + 0.0015f, Height * 0.5f - Padding - TabHeight, tabWidth - 0.003f, TabHeight);
+                m_Panel.AddButton(m_Panel.Root, rect, s_Tabs[i], () => ShowTab(tab), null, () => m_Tab == tab);
+                m_Pages[i] = new GameObject($"Página {s_Tabs[i]}").transform;
+                m_Pages[i].SetParent(m_Panel.Root, false);
+            }
 
-            Text("AULA ZERO · EN PAUSA", 0f, TextAnchor.MiddleCenter, 0.02f);
-            NextRow();
-            Number("Zombis a la vez", () => settings.maxZombies, v => settings.maxZombies = Mathf.RoundToInt(v), 1f, 1f, 10f, "0");
+            StartPage(0);
+            Choice("Partida", () => GameDirector.IsRunning ? "En marcha · Parar" : "Empezar", director.ToggleGame);
+            Choice("Modo de juego", () => settings.gameMode == GameMode.Waves ? "Oleadas" : "Libre",
+                () => director.SetMode(settings.gameMode == GameMode.Waves ? GameMode.Free : GameMode.Waves));
+            Number("Duración de la oleada (s)", () => settings.waveSeconds, v => settings.waveSeconds = v, 10f, 10f, 180f, "0");
+            Number("Descanso (s)", () => settings.restSeconds, v => settings.restSeconds = v, 2f, 2f, 60f, "0");
+            Number("Dificultad inicial", () => settings.startDifficulty, v => settings.startDifficulty = Mathf.RoundToInt(v), 1f, 1f, 10f, "0");
+            Number("Volumen (%)", () => settings.volume * 100f, v => settings.volume = v / 100f, 10f, 0f, 100f, "0");
+            Choice("Pausa", () => GameDirector.IsPaused ? "Seguir" : "Pausar", () => director.SetPaused(!GameDirector.IsPaused));
+            Buttons(("Reiniciar partida", director.Restart), ("Valores iniciales", () =>
+            {
+                var mode = settings.gameMode;   // restaurarlo a media partida cambiaría de modo
+                settings.RestoreDefaults();
+                settings.gameMode = mode;
+            }));
+
+            StartPage(1);
+            for (int i = 0; i < settings.zombieTypes.Length; i++)
+            {
+                // El array cambia al restaurar los valores: se consulta cada vez
+                int type = i;
+                Choice(settings.zombieTypes[i].name, () => settings.zombieTypes[type].active ? "Aparece" : "No aparece",
+                    () => settings.zombieTypes[type].active = !settings.zombieTypes[type].active);
+            }
+            Number("Zombis a la vez", () => settings.maxZombies, v => settings.maxZombies = Mathf.RoundToInt(v), 1f, 1f, 12f, "0");
+            Number("Segundos entre zombis", () => settings.zombieInterval, v => settings.zombieInterval = v, 0.5f, 0.5f, 15f, "0.0");
             Number("Velocidad (m/s)", () => settings.zombieSpeed, v => settings.zombieSpeed = v, 0.1f, 0.2f, 2f, "0.0");
             Number("Tamaño (% del techo)", () => settings.zombieCeilingRatio * 100f, v => settings.zombieCeilingRatio = v / 100f, 5f, 30f, 80f, "0");
-            Number("Daño de los zombis", () => settings.zombieDamage, v => settings.zombieDamage = v, 5f, 0f, 50f, "0");
-            Number("Segundos entre zombis", () => settings.zombieInterval, v => settings.zombieInterval = v, 1f, 1f, 15f, "0");
-            Number("Ayuda al apuntar (°)", () => settings.aimAssistDegrees, v => settings.aimAssistDegrees = v, 2f, 0f, 20f, "0");
-            Number("Sangre", () => settings.bloodAmount, v => settings.bloodAmount = Mathf.RoundToInt(v), 1f, 0f, 2f, "0");
+            Number("Daño", () => settings.zombieDamage, v => settings.zombieDamage = v, 5f, 0f, 50f, "0");
+            Buttons(("Jefe final", director.CallBoss), ("Eliminar todos", () => Zombie.RemoveAll(true)));
+
+            StartPage(2);
+            Number("Nivel de gore", () => settings.gore, v => settings.gore = Mathf.RoundToInt(v), 1f, 0f, 3f, "0");
+            Note(() => settings.gore switch
+            {
+                0 => "Sin sangre: se deshacen en ceniza",
+                1 => "Pocas gotas; las manchas se borran solas",
+                2 => "Salpicaduras; se limpia en cada oleada",
+                _ => "Chorros, charcos y manchas permanentes"
+            });
+            Choice("Color de la sangre", () => settings.bloodColor switch
+            {
+                BloodColor.Green => "Verde", BloodColor.Purple => "Morada", _ => "Roja"
+            }, () => settings.bloodColor = (BloodColor)(((int)settings.bloodColor + 1) % 3));
+            Number("Máximo de manchas", () => settings.maxStains, v => settings.maxStains = Mathf.RoundToInt(v), 20f, 20f, 200f, "0");
+            Number("Goteo del techo (s)", () => settings.ceilingDripSeconds, v => settings.ceilingDripSeconds = v, 5f, 0f, 60f, "0");
+            Buttons(("Limpiar la sala", blood.Clear));
+
+            StartPage(3);
+            Choice("Color de la energía", () => settings.powerColor switch
+            {
+                PowerColor.Red => "Roja", PowerColor.Purple => "Morada", PowerColor.Green => "Verde", PowerColor.Gold => "Dorada", _ => "Azul"
+            }, () => settings.powerColor = (PowerColor)(((int)settings.powerColor + 1) % 5));
             Choice("Disparo", () => settings.autoFire ? "Automático" : "Con el pulgar", () => settings.autoFire = !settings.autoFire);
+            Number("Ayuda al apuntar (°)", () => settings.aimAssistDegrees, v => settings.aimAssistDegrees = v, 2f, 0f, 20f, "0");
+            Number("Daño del disparo", () => settings.shotDamage, v => settings.shotDamage = v, 5f, 5f, 200f, "0");
+            Number("Carga del rayo (s)", () => settings.beamChargeSeconds, v => settings.beamChargeSeconds = v, 0.2f, 0.4f, 4f, "0.0");
+            Number("Empuje del rayo (m/s)", () => settings.beamPushSpeed, v => settings.beamPushSpeed = v, 0.1f, 0.3f, 2f, "0.0");
+            Number("Duración del escudo (s)", () => settings.shieldSeconds, v => settings.shieldSeconds = v, 1f, 1f, 30f, "0");
+            Number("Definitivo: zombis", () => settings.ultimateKills, v => settings.ultimateKills = Mathf.RoundToInt(v), 1f, 1f, 50f, "0");
+            Buttons(("Cargar el definitivo", () => Ultimate.Instance.Add(1f)));
+
+            StartPage(4);
+            Choice("Malla del aula", () => settings.roomView switch
+            {
+                RoomViewMode.Hidden => "Oculta", RoomViewMode.Soft => "Suave", RoomViewMode.Labels => "Con nombres", _ => "Completa"
+            }, () => settings.roomView = (RoomViewMode)(((int)settings.roomView + 1) % 4));
             Choice("Lo real tapa", () => settings.occlusion switch
             {
                 OcclusionMode.None => "Nada", OcclusionMode.Room => "La sala", _ => "Sala y manos"
             }, () => settings.occlusion = (OcclusionMode)(((int)settings.occlusion + 1) % 3));
+            Choice("Silueta tras los muebles", () => settings.hiddenSilhouette > 0f ? "Sí" : "No",
+                () => settings.hiddenSilhouette = settings.hiddenSilhouette > 0f ? 0f : 0.55f);
+            Choice("Ver postura de las manos", () => settings.showHandPose ? "Sí" : "No", () => settings.showHandPose = !settings.showHandPose);
+            Choice("Ver rendimiento", () => settings.showPerformance ? "Sí" : "No", () => settings.showPerformance = !settings.showPerformance);
+            Choice("Ahorro automático", () => settings.adaptivePerformance ? "Sí" : "No", () => settings.adaptivePerformance = !settings.adaptivePerformance);
             Choice("Portales", () => portals.AreOpen ? "Abiertos" : "Cerrados", () => portals.SetOpen(!portals.AreOpen));
-            Choice("Ver sala detectada", () => roomView.IsVisible ? "Sí" : "No", roomView.Toggle);
+            Buttons(("Quitar los colocados", portals.RemovePlaced));
+            ShowTab(0);
+        }
 
-            float third = (Width - Padding * 2f) / 3f;
-            AddButton(Cell(-third, third), "Quitar portales", () => portals.RemovePlaced());
-            AddButton(Cell(0f, third), "Valores iniciales", settings.RestoreDefaults);
-            AddButton(Cell(third, third), "Limpiar sangre", blood.Clear);
-            NextRow();
-            float half = (Width - Padding * 2f) / 2f;
-            AddButton(Cell(-half * 0.5f, half), "Reiniciar partida", () => { Player.Instance.Restart(); Close(); });
-            AddButton(Cell(half * 0.5f, half), "Seguir jugando", Close);
+        void ShowTab(int tab)
+        {
+            m_Tab = tab;
+            for (int i = 0; i < m_Pages.Length; i++) m_Pages[i].gameObject.SetActive(i == tab);
         }
 
         // ---------------------------------------------------------------- filas
 
-        void NextRow() => m_RowY -= RowHeight;
+        void StartPage(int tab)
+        {
+            m_Page = m_Pages[tab];
+            m_RowY = Height * 0.5f - Padding * 2f - TabHeight - RowHeight * 0.5f;
+        }
 
-        Rect Cell(float x, float width) => new(x - width * 0.5f + 0.003f, m_RowY - ButtonHeight * 0.5f, width - 0.006f, ButtonHeight);
+        Rect Cell(float x, float width) => new(x - width * 0.5f + 0.0015f, m_RowY - ButtonHeight * 0.5f, width - 0.003f, ButtonHeight);
+
+        void Label(string label) => m_Panel.AddText(m_Page, label, new Vector2(-Width * 0.5f + Padding, m_RowY), TextAnchor.MiddleLeft, 0.0115f);
 
         void Number(string label, Func<float> get, Action<float> set, float step, float min, float max, string format)
         {
-            Text(label, -Width * 0.5f + Padding, TextAnchor.MiddleLeft, 0.015f);
-            AddButton(Cell(0.07f, 0.05f), "−", () => set(Mathf.Clamp(get() - step, min, max)));
-            m_Values.Add((Text("", 0.13f, TextAnchor.MiddleCenter, 0.015f), () => get().ToString(format)));
-            AddButton(Cell(0.19f, 0.05f), "+", () => set(Mathf.Clamp(get() + step, min, max)));
-            NextRow();
+            Label(label);
+            m_Panel.AddButton(m_Page, Cell(0.055f, 0.04f), $"− {label}", () => set(Mathf.Clamp(get() - step, min, max)), () => "−", null, 0.015f);
+            m_Panel.AddValue(m_Page, () => get().ToString(format), new Vector2(0.0925f, m_RowY), TextAnchor.MiddleCenter, 0.0125f);
+            m_Panel.AddButton(m_Page, Cell(0.128f, 0.04f), $"+ {label}", () => set(Mathf.Clamp(get() + step, min, max)), () => "+", null, 0.015f);
+            m_RowY -= RowHeight;
         }
 
         void Choice(string label, Func<string> get, Action next)
         {
-            Text(label, -Width * 0.5f + Padding, TextAnchor.MiddleLeft, 0.015f);
-            m_Values.Add((AddButton(Cell(0.13f, 0.17f), "", next), get));
-            NextRow();
+            Label(label);
+            m_Panel.AddButton(m_Page, Cell(0.0925f, 0.111f), label, next, get);
+            m_RowY -= RowHeight;
         }
 
-        TextMesh AddButton(Rect rect, string label, Action action)
+        void Note(Func<string> text)
         {
-            m_Buttons.Add(new Button { rect = rect, action = action, material = Quad(rect, s_Button, 21) });
-            return Text(label, rect.center.x, TextAnchor.MiddleCenter, 0.014f);
+            m_Panel.AddValue(m_Page, text, new Vector2(0f, m_RowY), TextAnchor.MiddleCenter, 0.0105f).color = new Color(0.7f, 0.75f, 0.85f);
+            m_RowY -= RowHeight;
         }
 
-        TextMesh Text(string content, float x, TextAnchor anchor, float height)
+        void Buttons(params (string label, Action action)[] buttons)
         {
-            var text = WorldText.Create("Texto", m_Panel, height);
-            text.text = content;
-            text.anchor = anchor;
-            text.transform.localPosition = new Vector3(x, m_RowY, -0.001f);
-            text.GetComponent<MeshRenderer>().sortingOrder = 22;
-            return text;
-        }
-
-        Material Quad(Rect rect, Color color, int order)
-        {
-            var renderer = WorldText.CreateBackground("Fondo", m_Panel, color, order);
-            renderer.transform.localPosition = rect.center;
-            renderer.transform.localScale = new Vector3(rect.width, rect.height, 1f);
-            return renderer.sharedMaterial;
+            float width = (Width - Padding * 2f) / buttons.Length;
+            for (int i = 0; i < buttons.Length; i++)
+                m_Panel.AddButton(m_Page, Cell(-Width * 0.5f + Padding + width * (i + 0.5f), width), buttons[i].label, buttons[i].action);
+            m_RowY -= RowHeight;
         }
 
         // ---------------------------------------------------------------- abrir y cerrar
 
-        public void Open()
-        {
-            if (m_Panel == null) Build();
-            var head = Camera.main.transform;
-            var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-            if (forward.sqrMagnitude < 0.01f) forward = head.up;
-            // Se queda quieto donde se abre, para poder pulsarlo bien
-            m_Panel.position = head.position + forward.normalized * GameSettings.Instance.menuDistance + Vector3.down * 0.12f;
-            WorldText.Face(m_Panel, head.position);
-            m_Panel.gameObject.SetActive(true);
-            m_PokeArmed[0] = m_PokeArmed[1] = false;
-            Time.timeScale = 0f;
-            Click(m_Panel.position);
-        }
-
-        public void Close()
-        {
-            m_Panel.gameObject.SetActive(false);
-            Time.timeScale = 1f;
-            Click(m_Panel.position);
-        }
-
-        static void Click(Vector3 position) => Sfx.Play(Sfx.Click, position, 0.8f);
-
         void Update()
         {
-            bool toggle = RoomModel.IsReady && PalmHeld();
-            if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame) toggle = RoomModel.IsReady;
-            if (toggle)
+            var hand = Hand.Left;
+            float dt = Time.unscaledDeltaTime;
+            var settings = GameSettings.Instance;
+            if (!IsOpen)
             {
-                if (IsOpen) Close(); else Open();
+                // Con las dos manos juntas o el ataque definitivo en la mano no se abre
+                bool looking = RoomModel.IsReady && hand.PalmToFace && !ChargedBeam.IsCharging && !Ultimate.UsesPalmUp;
+                m_PalmTime = looking ? m_PalmTime + dt : 0f;
+                if (m_PalmTime >= settings.menuPalmSeconds) Open();
                 return;
             }
-            if (!IsOpen) return;
 
-            Button hovered = null;
-            hovered = Interact(Hand.Left, 0) ?? hovered;
-            hovered = IsOpen ? Interact(Hand.Right, 1) ?? hovered : null;
-            foreach (var button in m_Buttons)
+            bool facing = hand.State.tracked && hand.Pose != HandPose.Fist && hand.Face > StayFace;
+            m_AwayTime = facing ? 0f : m_AwayTime + dt;
+            float wait = settings.menuCloseSeconds + (Hand.Right.Pinching ? PinchWaitSeconds : 0f);
+            if (m_AwayTime > wait)
             {
-                button.flash = Mathf.MoveTowards(button.flash, 0f, Time.unscaledDeltaTime * 4f);
-                button.material.color = Color.Lerp(button == hovered ? s_Hover : s_Button, s_Pressed, button.flash);
+                Close();
+                return;
             }
-            foreach (var (text, value) in m_Values) text.text = value();
+            if (facing) Place(1f - Mathf.Exp(-10f * dt));
+            m_Panel.Tick(Hand.Right, settings.menuMagnet);
         }
 
-        bool PalmHeld()
+        void Open()
         {
-            float before = m_PalmTime, seconds = GameSettings.Instance.menuPalmSeconds;
-            m_PalmTime = Hand.Left.PalmToFace && Hand.Left.Pose == HandPose.Open ? before + Time.unscaledDeltaTime : 0f;
-            return before < seconds && m_PalmTime >= seconds;
+            if (m_Panel == null) Build();
+            IsOpen = true;
+            m_AwayTime = 0f;
+            m_Panel.IsVisible = true;
+            Place(1f);
+            Sfx.Play(Sound.Click, m_Panel.Root.position, 0.6f);
         }
 
-        /// <summary>Pulsa con la punta del dedo o con el rayo y la pinza. Devuelve el botón señalado.</summary>
-        Button Interact(Hand hand, int index)
+        void Close()
         {
-            var state = hand.State;
-            if (!state.tracked) return null;
-
-            var tip = m_Panel.InverseTransformPoint(state.indexTip);   // el jugador está en el lado -Z
-            if (tip.z < PokeReady) m_PokeArmed[index] = true;
-            bool touching = m_PokeArmed[index] && tip.z >= 0f && tip.z < PokeDepth;
-            var near = tip.z > PokeReady * 2f && tip.z < PokeDepth ? ButtonAt(tip) : null;
-            if (touching)
-            {
-                m_PokeArmed[index] = false;
-                Press(near, state.indexTip);
-            }
-            if (near != null || !state.hasPointer) return near;
-
-            var plane = new Plane(m_Panel.forward, m_Panel.position);
-            if (!plane.Raycast(state.pointer, out float distance)) return null;
-            var point = state.pointer.GetPoint(distance);
-            var far = ButtonAt(m_Panel.InverseTransformPoint(point));
-            // En el simulador el clic en pistola baja el pulgar: también vale
-            if (hand.PinchDown || hand.TriggerDown) Press(far, point);
-            return far;
+            IsOpen = false;
+            m_PalmTime = 0f;
+            m_Panel.IsVisible = false;
+            BlockPowers();
+            Sfx.Play(Sound.Click, m_Panel.Root.position, 0.4f);
         }
 
-        Button ButtonAt(Vector2 point) => m_Buttons.Find(b => b.rect.Contains(point));
-
-        void Press(Button button, Vector3 position)
+        /// <summary>Encima de la mano izquierda, para que no la tape, siguiéndola con suavidad.</summary>
+        void Place(float follow)
         {
-            if (button == null) return;
-            button.flash = 1f;
-            Click(position);
-            button.action();
-            GameSettings.Instance.NotifyChanged();
+            var head = Camera.main.transform.position;
+            var goal = Hand.Left.State.palm + Vector3.up * (AboveHand + Height * 0.5f);
+            m_Panel.Root.position = Vector3.Lerp(m_Panel.Root.position, goal, follow);
+            WorldText.Face(m_Panel.Root, head);
         }
     }
 }

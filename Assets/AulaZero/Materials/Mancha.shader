@@ -6,6 +6,7 @@ Shader "AulaZero/Mancha"
         _Color ("Color", Color) = (0.42, 0.01, 0.015, 0.95)
         _Seed ("Semilla", Float) = 0
         _Born ("Momento en que aparece", Float) = -100
+        _Dies ("Momento en que desaparece", Float) = 1000000
         _Drip ("Chorrea", Range(0, 1)) = 0
     }
     SubShader
@@ -25,7 +26,7 @@ Shader "AulaZero/Mancha"
             #include "UnityCG.cginc"
 
             half4 _Color;
-            float _Seed, _Born;
+            float _Seed, _Born, _Dies;
             half _Drip;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -78,7 +79,7 @@ Shader "AulaZero/Mancha"
                 float alpha = smoothstep(-soft, soft, shape);
                 // Más oscura hacia dentro y al secarse
                 half3 color = _Color.rgb * lerp(1.25, 0.6, saturate(shape * 5)) * lerp(1, 0.65, saturate(age / 40));
-                return half4(color, alpha * _Color.a);
+                return half4(color, alpha * _Color.a * saturate((_Dies - _Time.y) / 1.5));
             }
             ENDCG
         }

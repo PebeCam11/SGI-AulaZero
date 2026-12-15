@@ -5,20 +5,30 @@ using UnityEngine.InputSystem;
 
 namespace AulaZero
 {
+    public enum RoomViewMode { Hidden, Soft, Full, Labels }
+
     /// <summary>
-    /// Vista de depuración: cada plano y mueble con su color, nombre y medidas, y la malla de las gafas completa.
-    /// Empieza según GameSettings.showRoomDebug y se cambia con la tecla M o desde el menú. Oculta, la sala conserva sus colisiones.
+    /// La sala que han capturado las gafas, a la vista desde que se pulsa Play: la malla completa, que aparece con una
+    /// onda desde el jugador, y en el modo Labels también cada plano y mueble con su nombre y medidas. Si el escaneo no
+    /// trae malla se ven los planos y los muebles. El modo está en GameSettings.roomView (tecla M o el menú). Oculta,
+    /// la sala conserva sus colisiones.
     /// </summary>
     public class RoomDebugView : MonoBehaviour
     {
+        const float WaveReach = 9f;   // hasta dónde llega la onda (m)
+
         public Material surfaceMaterial;
-        [Tooltip("Mallas de la sala real, que solo se ven con la depuración.")]
-        public EffectMesh[] realMeshes;
+        [Tooltip("Malla completa de las gafas.")]
+        public EffectMesh scanMesh;
+        [Tooltip("Planos y muebles reales de respaldo: no se dibujan, solo dan colisiones.")]
+        public EffectMesh realPlanes;
 
         static readonly int s_Color = Shader.PropertyToID("_Color");
         static readonly int s_FillAlpha = Shader.PropertyToID("_FillAlpha");
         static readonly int s_EdgeAlpha = Shader.PropertyToID("_EdgeAlpha");
-        static readonly int s_ShowMesh = Shader.PropertyToID("_SalaShowAll");   // la lee el shader de la malla
+        static readonly int s_Mesh = Shader.PropertyToID("_AulaMesh");
+        static readonly int s_Wave = Shader.PropertyToID("_AulaWave");
+        static readonly int s_Levels = Shader.PropertyToID("_AulaLevels");
 
         static readonly Dictionary<SurfaceType, (string name, Color color)> s_Style = new()
         {
@@ -38,17 +48,20 @@ namespace AulaZero
             { SurfaceType.Other, ("Otro", new Color(0.80f, 0.80f, 0.80f)) },
         };
 
-        readonly List<GameObject> m_Visuals = new();
+        readonly List<GameObject> m_Planes = new();
         readonly List<(TextMesh text, RoomSurface surface)> m_Labels = new();
         GameSettings m_Settings;
-        bool m_Show, m_LastSetting;
+        Vector3 m_WaveCenter;
+        float m_WaveStart;
 
-        public bool IsVisible => m_Show;
+        /// <summary>La malla (o los planos, si no la hay) se está dibujando.</summary>
+        public bool IsVisible => RoomModel.IsReady && m_Settings.roomView != RoomViewMode.Hidden;
+        /// <summary>Visibilidad actual de las líneas, de 0 a 1.</summary>
+        public float MeshAlpha { get; private set; }
 
         void OnEnable()
         {
             m_Settings = GameSettings.Instance;
-            m_Show = m_LastSetting = m_Settings.showRoomDebug;
             m_Settings.Changed += Apply;
             RoomModel.WhenReady(Build);
         }
@@ -57,14 +70,14 @@ namespace AulaZero
         {
             m_Settings.Changed -= Apply;
             RoomModel.CancelWhenReady(Build);
-            Shader.SetGlobalFloat(s_ShowMesh, 0f);
             Clear();
         }
 
         void Clear()
         {
-            foreach (var visual in m_Visuals) Destroy(visual);
-            m_Visuals.Clear();
+            foreach (var plane in m_Planes) Destroy(plane);
+            foreach (var (text, _) in m_Labels) if (text != null) Destroy(text.gameObject);
+            m_Planes.Clear();
             m_Labels.Clear();
         }
 
@@ -77,7 +90,7 @@ namespace AulaZero
                 var size = surface.Size;
 
                 var visual = GameObject.CreatePrimitive(surface.IsFurniture ? PrimitiveType.Cube : PrimitiveType.Quad);
-                visual.name = $"Depuración {name}";
+                visual.name = $"Plano {name}";
                 Destroy(visual.GetComponent<Collider>());
                 // Hijo del ancla para moverse con ella
                 visual.transform.SetParent(surface.Transform, false);
@@ -89,52 +102,70 @@ namespace AulaZero
                 renderer.sharedMaterial = surfaceMaterial;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.SetPropertyBlock(block);
-                m_Visuals.Add(visual);
+                m_Planes.Add(visual);
 
                 var label = WorldText.Create($"Etiqueta {name}", surface.Transform, m_Settings.debugLabelHeight);
                 label.text = $"{name}\n{size.x:0.00}×{size.y:0.00} m" + (surface.IsFurniture ? $", alto {size.z:0.00} m" : "");
                 label.color = color;
-                m_Visuals.Add(label.gameObject);
                 m_Labels.Add((label, surface));
             }
+            Shader.SetGlobalVector(s_Levels, new Vector4(RoomModel.FloorY, RoomModel.FloorY + RoomModel.CeilingHeight));
+            Reveal();
             Apply();
+        }
+
+        /// <summary>La malla se descubre con una onda que sale del jugador.</summary>
+        public void Reveal()
+        {
+            m_WaveCenter = Camera.main.transform.position;
+            m_WaveStart = Time.unscaledTime;
+            if (IsVisible) Sfx.PlayUi(Sound.Scan, 0.8f);
         }
 
         void Apply()
         {
             if (!Application.isPlaying) return;
-            // La tecla M no toca el asset; si el ajuste cambia en el Inspector, manda el ajuste
-            if (m_LastSetting != m_Settings.showRoomDebug) m_Show = m_LastSetting = m_Settings.showRoomDebug;
-            Shader.SetGlobalFloat(s_ShowMesh, m_Show ? 1f : 0f);
-            foreach (var mesh in realMeshes) mesh.HideMesh = !m_Show;
+            bool visible = m_Settings.roomView != RoomViewMode.Hidden, labels = m_Settings.roomView == RoomViewMode.Labels;
+            scanMesh.HideMesh = !visible;
+            realPlanes.HideMesh = true;
             Shader.SetGlobalFloat(s_FillAlpha, m_Settings.debugFillAlpha);
             Shader.SetGlobalFloat(s_EdgeAlpha, m_Settings.debugEdgeAlpha);
-            foreach (var visual in m_Visuals) visual.SetActive(m_Show);
-            foreach (var (text, _) in m_Labels) WorldText.SetHeight(text, m_Settings.debugLabelHeight);
+            foreach (var plane in m_Planes) plane.SetActive(visible && (labels || RoomModel.ScanMesh == null));
+            foreach (var (text, _) in m_Labels)
+            {
+                text.gameObject.SetActive(labels);
+                WorldText.SetHeight(text, m_Settings.debugLabelHeight);
+            }
         }
 
         void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) Toggle();
-        }
+            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame)
+            {
+                m_Settings.roomView = (RoomViewMode)(((int)m_Settings.roomView + 1) % 4);
+                m_Settings.NotifyChanged();
+            }
 
-        public void Toggle()
-        {
-            m_Show = !m_Show;
-            Apply();
+            // Entera antes de jugar; durante la partida, más discreta
+            float goal = !IsVisible ? 0f
+                : !GameDirector.IsRunning ? m_Settings.meshAlphaStart
+                : m_Settings.roomView == RoomViewMode.Soft ? m_Settings.meshAlphaSoft : m_Settings.meshAlphaFull;
+            MeshAlpha = Mathf.MoveTowards(MeshAlpha, goal, Time.unscaledDeltaTime);
+            float wave = (Time.unscaledTime - m_WaveStart) / m_Settings.meshRevealSeconds * WaveReach;
+            Shader.SetGlobalFloat(s_Mesh, MeshAlpha);
+            Shader.SetGlobalVector(s_Wave, new Vector4(m_WaveCenter.x, m_WaveCenter.y, m_WaveCenter.z, wave > WaveReach ? 1000f : wave));
         }
 
         void LateUpdate()
         {
-            var cam = Camera.main;
-            if (cam == null || !m_Show) return;
+            if (m_Settings.roomView != RoomViewMode.Labels) return;
             foreach (var (text, surface) in m_Labels)
             {
                 // Planos: junto al centro, hacia dentro. Muebles: encima.
                 text.transform.position = surface.Center + (surface.IsFurniture
                     ? Vector3.up * (surface.Size.z * 0.5f + 0.12f)
                     : surface.Normal * 0.05f);
-                WorldText.Face(text.transform, cam.transform.position);
+                WorldText.Face(text.transform, Camera.main.transform.position);
             }
         }
     }

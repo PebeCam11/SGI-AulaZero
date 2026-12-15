@@ -1,29 +1,32 @@
+using System;
 using UnityEngine;
 
 namespace AulaZero
 {
     /// <summary>
-    /// El jugador: vida, viñeta roja al recibir daño, muerte y reaparición. Su posición es la de la cabeza.
-    /// Junto a la muñeca izquierda se ven la vida y los zombis eliminados.
+    /// El jugador: vida que se recupera sola, viñeta roja al recibir daño, muerte y reaparición. Su posición es la de la
+    /// cabeza. Junto a la muñeca izquierda se ven la vida, el escudo y la carga del ataque definitivo.
     /// </summary>
     public class Player : MonoBehaviour, IDamageable
     {
         public Material vignetteMaterial;
-        public StatusPanel panel;
 
         static readonly int s_Strength = Shader.PropertyToID("_Strength");
 
-        TextMesh m_Wrist;
+        Transform m_Wrist;
+        Gauge m_HealthBar, m_ShieldBar, m_UltimateBar;
         Material m_Vignette;
-        float m_Hurt, m_RespawnAt;
+        float m_Hurt, m_LastDamage;
 
         public static Player Instance { get; private set; }
-        /// <summary>Se puede disparar y salen zombis: vivo y sin el menú abierto.</summary>
-        public static bool IsPlaying => Instance != null && Instance.IsAlive && Time.timeScale > 0f;
+        /// <summary>Se puede disparar: hay partida, sin pausa y con vida.</summary>
+        public static bool IsPlaying => Instance != null && Instance.IsAlive && GameDirector.IsRunning && Time.timeScale > 0f;
+
+        public event Action Died;
 
         public float Health { get; private set; }
         public bool IsAlive => Health > 0f;
-        public int Kills { get; set; }
+        public float HealthShare => Health / GameSettings.Instance.playerHealth;
 
         /// <summary>Posición de la cabeza a la altura del suelo.</summary>
         public static Vector3 FloorPosition
@@ -41,7 +44,11 @@ namespace AulaZero
             Health = GameSettings.Instance.playerHealth;
             m_Vignette = new Material(vignetteMaterial);
             CreateVignette();
-            m_Wrist = WorldText.Create("Vida en la muñeca", transform, 0.018f);
+            m_Wrist = new GameObject("Barras de la muñeca").transform;
+            m_Wrist.SetParent(transform, false);
+            m_HealthBar = new Gauge("Vida", m_Wrist, 0.016f);
+            m_ShieldBar = new Gauge("Escudo", m_Wrist, 0f);
+            m_UltimateBar = new Gauge("Definitivo", m_Wrist, -0.016f);
         }
 
         void OnDestroy() => Destroy(m_Vignette);
@@ -63,51 +70,76 @@ namespace AulaZero
 
         public void TakeDamage(DamageInfo info)
         {
-            if (!IsAlive || info.amount <= 0f) return;
+            if (!IsAlive || info.amount <= 0f || Shield.Instance.TryBlock(info.direction)) return;
             Health = Mathf.Max(0f, Health - info.amount);
             m_Hurt = 0.8f;
-            if (IsAlive)
-            {
-                Sfx.Play(Sfx.Hurt, Camera.main.transform.position);
-                return;
-            }
-            m_RespawnAt = Time.time + GameSettings.Instance.respawnSeconds;
-            Sfx.Play(Sfx.Death, Camera.main.transform.position);
-            Zombie.RemoveAll();
-            panel.Show($"HAS MUERTO\nZombis eliminados: {Kills}\nReapareces en {GameSettings.Instance.respawnSeconds:0} s", true);
+            m_LastDamage = Time.time;
+            Sfx.PlayUi(IsAlive ? Sound.Hurt : Sound.Death);
+            if (!IsAlive) Died?.Invoke();
         }
 
-        /// <summary>Vida completa, contador a cero y sala sin zombis.</summary>
-        public void Restart()
+        /// <summary>Vida completa.</summary>
+        public void Revive()
         {
             Health = GameSettings.Instance.playerHealth;
-            Kills = 0;
             m_Hurt = 0f;
-            Zombie.RemoveAll();
-            panel.HideAfter(0f);
-            Sfx.Play(Sfx.Respawn, Camera.main.transform.position);
+            Shield.Instance.Refill();
         }
 
         void Update()
         {
-            if (!IsAlive && Time.time >= m_RespawnAt) Restart();
+            var settings = GameSettings.Instance;
+            if (IsAlive && Time.time - m_LastDamage > settings.regenDelay)
+                Health = Mathf.Min(settings.playerHealth, Health + settings.regenPerSecond * Time.deltaTime);
 
             m_Hurt = Mathf.MoveTowards(m_Hurt, 0f, Time.deltaTime * 1.5f);
-            // Con poca vida queda un borde rojo fijo
-            float low = Mathf.InverseLerp(0.5f, 0f, Health / GameSettings.Instance.playerHealth) * 0.6f;
-            m_Vignette.SetFloat(s_Strength, IsAlive ? Mathf.Max(m_Hurt, low) : 1.4f);
+            // Con poca vida queda un borde rojo que late
+            float low = Mathf.InverseLerp(0.4f, 0f, HealthShare) * (0.45f + 0.15f * Mathf.Sin(Time.time * 6f));
+            m_Vignette.SetFloat(s_Strength, IsAlive ? Mathf.Max(m_Hurt, low) : GameDirector.IsRunning ? 1.4f : 0.5f);
         }
 
         void LateUpdate()
         {
             var hand = Hand.Left;
-            bool show = hand.State.tracked && RoomModel.IsReady;
+            bool show = hand.State.tracked && GameDirector.IsRunning && !GameMenu.IsOpen;
             m_Wrist.gameObject.SetActive(show);
             if (!show) return;
-            m_Wrist.text = $"Vida {Health:0}\nEliminados {Kills}";
-            m_Wrist.color = Health > GameSettings.Instance.playerHealth * 0.3f ? Color.white : Color.red;
-            m_Wrist.transform.position = hand.State.wrist + Vector3.up * 0.09f;
-            WorldText.Face(m_Wrist.transform, Camera.main.transform.position);
+            m_HealthBar.Set(HealthShare, HealthShare > 0.3f ? new Color(0.3f, 0.9f, 0.4f) : Color.red);
+            m_ShieldBar.Set(Shield.Instance.Energy, new Color(0.4f, 0.75f, 1f));
+            bool ready = Ultimate.Instance.IsReady;
+            m_UltimateBar.Set(Ultimate.Instance.Charge, ready && Mathf.Repeat(Time.time * 2f, 1f) < 0.5f ? Color.white : new Color(1f, 0.75f, 0.2f));
+            m_Wrist.position = hand.State.wrist + Vector3.up * 0.09f;
+            WorldText.Face(m_Wrist, Camera.main.transform.position);
+        }
+
+        /// <summary>Barra con nombre.</summary>
+        class Gauge
+        {
+            const float Width = 0.07f, Thickness = 0.009f;
+            readonly Transform m_Fill;
+            readonly Material m_Material;
+            readonly float m_Y;
+
+            public Gauge(string name, Transform parent, float y)
+            {
+                m_Y = y;
+                var label = WorldText.Create(name, parent, 0.011f);
+                label.text = name;
+                label.anchor = TextAnchor.MiddleRight;
+                label.transform.localPosition = new Vector3(-0.005f, y, 0f);
+                var back = WorldText.CreateBackground("Fondo", parent, new Color(0f, 0f, 0f, 0.7f), 1).transform;
+                back.localPosition = new Vector3(Width * 0.5f, y, 0f);
+                back.localScale = new Vector3(Width + 0.003f, Thickness + 0.003f, 1f);
+                var fill = WorldText.CreateBackground("Barra", parent, Color.white, 2);
+                (m_Fill, m_Material) = (fill.transform, fill.sharedMaterial);
+            }
+
+            public void Set(float share, Color color)
+            {
+                m_Fill.localScale = new Vector3(Width * share, Thickness, 1f);
+                m_Fill.localPosition = new Vector3(Width * share * 0.5f, m_Y, 0f);
+                m_Material.color = color;
+            }
         }
     }
 }

@@ -3,6 +3,27 @@ using UnityEngine;
 
 namespace AulaZero
 {
+    public enum GameMode { Free, Waves }
+    public enum BloodColor { Red, Green, Purple }
+    public enum PowerColor { Blue, Red, Purple, Green, Gold }
+
+    /// <summary>Valores propios de un tipo de zombi.</summary>
+    [Serializable]
+    public class ZombieTypeSettings
+    {
+        public string name;
+        [Tooltip("Aparece en la partida.")]
+        public bool active = true;
+        [Range(1f, 500f)] public float health = 50f;
+        [Tooltip("Multiplica la velocidad general.")]
+        [Range(0.2f, 3f)] public float speed = 1f;
+        [Tooltip("Color del contorno y de la silueta.")]
+        public Color color = Color.green;
+
+        public ZombieTypeSettings(string name, float health, float speed, Color color) =>
+            (this.name, this.health, this.speed, this.color) = (name, health, speed, color);
+    }
+
     /// <summary>
     /// Todos los números ajustables del juego. El asset está en Assets/AulaZero/Resources/GameSettings.asset
     /// y se puede modificar durante Play.
@@ -18,9 +39,19 @@ namespace AulaZero
         [Tooltip("Altura del techo (m) si las gafas no guardan techo ni paredes.")]
         [Range(1.5f, 5f)] public float defaultCeilingHeight = 2.6f;
 
-        [Header("Sala · depuración")]
-        [Tooltip("Ver la sala detectada al empezar. Durante Play se cambia con la tecla M.")]
-        public bool showRoomDebug;
+        [Header("Sala · malla a la vista")]
+        [Tooltip("Cómo se ve la malla capturada por las gafas al pulsar Play. Se cambia con la tecla M o desde el menú.")]
+        public RoomViewMode roomView = RoomViewMode.Full;
+        [Tooltip("Visibilidad de las líneas en la pantalla de inicio.")]
+        [Range(0f, 1f)] public float meshAlphaStart = 0.9f;
+        [Tooltip("Visibilidad durante la partida, en el modo completo.")]
+        [Range(0f, 1f)] public float meshAlphaFull = 0.5f;
+        [Tooltip("Visibilidad durante la partida, en el modo suave.")]
+        [Range(0f, 1f)] public float meshAlphaSoft = 0.18f;
+        [Tooltip("Segundos que tarda la onda que descubre la malla al detectar la sala.")]
+        [Range(0.1f, 6f)] public float meshRevealSeconds = 2.5f;
+
+        [Header("Sala · planos con nombre")]
         [Range(0f, 1f)] public float debugFillAlpha = 0.12f;
         [Range(0f, 1f)] public float debugEdgeAlpha = 0.9f;
         [Tooltip("Altura aproximada (m) de las letras de cada superficie.")]
@@ -29,8 +60,8 @@ namespace AulaZero
         [Header("Zombis · aparición")]
         [Tooltip("Zombis a la vez en la sala.")]
         [Range(0, 12)] public int maxZombies = 3;
-        [Tooltip("Segundos desde que se detecta la sala hasta el primero.")]
-        [Range(0f, 30f)] public float firstZombieDelay = 6f;
+        [Tooltip("Segundos desde que empieza la partida o la oleada hasta el primero.")]
+        [Range(0f, 30f)] public float firstZombieDelay = 2f;
         [Tooltip("Segundos entre uno y el siguiente.")]
         [Range(0.5f, 30f)] public float zombieInterval = 4f;
         [Tooltip("Distancia mínima (m) al jugador al aparecer, si la sala lo permite.")]
@@ -41,7 +72,6 @@ namespace AulaZero
         [Range(0.3f, 0.8f)] public float zombieCeilingRatio = 0.55f;
         [Range(0.5f, 1.5f)] public float zombieMinHeight = 0.9f;
         [Range(1f, 2f)] public float zombieMaxHeight = 1.6f;
-        [Range(1f, 500f)] public float zombieHealth = 50f;
         [Tooltip("Metros por segundo.")]
         [Range(0.1f, 3f)] public float zombieSpeed = 0.6f;
         [Tooltip("Grados por segundo.")]
@@ -53,6 +83,45 @@ namespace AulaZero
         [Range(0.2f, 3f)] public float zombieRiseSeconds = 0.9f;
         [Range(0.5f, 6f)] public float zombieDeathSeconds = 2.2f;
 
+        [Header("Zombis · tipos (caminante, trepador, saltador, reptante)")]
+        public ZombieTypeSettings[] zombieTypes =
+        {
+            new("Caminante", 50f, 1f, new Color(0.35f, 1f, 0.35f)),
+            new("Trepador", 60f, 0.9f, new Color(1f, 0.6f, 0.15f)),
+            new("Saltador", 35f, 1.2f, new Color(1f, 0.25f, 0.2f)),
+            new("Reptante", 40f, 0.75f, new Color(0.75f, 0.4f, 1f)),
+        };
+
+        [Header("Zombis · muebles")]
+        [Tooltip("Altura máxima (m) de los muebles a los que se sube el trepador.")]
+        [Range(0.3f, 2f)] public float climbMaxHeight = 1.15f;
+        [Tooltip("Metros por segundo al subir y bajar.")]
+        [Range(0.1f, 2f)] public float climbSpeed = 0.7f;
+        [Range(0.3f, 2f)] public float jumpMaxHeight = 1f;
+        [Tooltip("Ancho máximo (m) del mueble que salta el saltador.")]
+        [Range(0.5f, 4f)] public float jumpMaxWidth = 2.2f;
+        [Tooltip("Oleada desde la que saltan. En modo libre saltan siempre.")]
+        [Range(1, 20)] public int jumpFromWave = 4;
+        [Tooltip("Probabilidad de esconderse detrás de un mueble cuando el jugador los mira.")]
+        [Range(0f, 1f)] public float hideChance = 0.35f;
+        [Range(0.5f, 10f)] public float hideSeconds = 3f;
+
+        [Header("Zombis · visibilidad")]
+        [Tooltip("Distancia (m) a los ojos a la que empiezan a ser transparentes.")]
+        [Range(0.2f, 2f)] public float nearFadeStart = 0.9f;
+        [Tooltip("Distancia (m) a la que casi no se ven.")]
+        [Range(0.05f, 1f)] public float nearFadeEnd = 0.35f;
+        [Tooltip("Silueta del zombi cuando lo tapa un mueble; 0 la quita.")]
+        [Range(0f, 1f)] public float hiddenSilhouette = 0.55f;
+
+        [Header("Jefe final")]
+        [Tooltip("Aparece cada tantas oleadas.")]
+        [Range(1, 10)] public int bossEveryWaves = 3;
+        [Range(1f, 30f)] public float bossHealthFactor = 10f;
+        [Range(1f, 10f)] public float bossDamageFactor = 2.5f;
+        [Range(1f, 2f)] public float bossSizeFactor = 1.45f;
+        [Range(0, 5000)] public int bossPoints = 1000;
+
         [Header("Zombis · ataque")]
         [Tooltip("Vida que quita cada golpe.")]
         [Range(0f, 100f)] public float zombieDamage = 10f;
@@ -63,8 +132,27 @@ namespace AulaZero
 
         [Header("Jugador")]
         [Range(10f, 500f)] public float playerHealth = 100f;
-        [Tooltip("Segundos desde que muere hasta que reaparece.")]
+        [Tooltip("Segundos sin recibir daño para empezar a recuperarse.")]
+        [Range(0f, 20f)] public float regenDelay = 4f;
+        [Tooltip("Vida recuperada por segundo.")]
+        [Range(0f, 50f)] public float regenPerSecond = 4f;
+        [Tooltip("En modo libre, segundos desde que muere hasta que reaparece.")]
         [Range(1f, 15f)] public float respawnSeconds = 5f;
+
+        [Header("Partida")]
+        public GameMode gameMode = GameMode.Waves;
+        [Range(10f, 180f)] public float waveSeconds = 30f;
+        [Range(2f, 60f)] public float restSeconds = 8f;
+        [Tooltip("Dificultad de la primera oleada y del modo libre.")]
+        [Range(1, 10)] public int startDifficulty = 1;
+        [Tooltip("Por nivel de dificultad: aumento del ritmo de aparición.")]
+        [Range(0f, 1f)] public float spawnRatePerLevel = 0.25f;
+        [Range(0f, 1f)] public float speedPerLevel = 0.08f;
+        [Range(0f, 1f)] public float healthPerLevel = 0.15f;
+        [Range(0, 1000)] public int killPoints = 100;
+        [Tooltip("Segundos para encadenar el siguiente y subir el combo.")]
+        [Range(0.5f, 10f)] public float comboSeconds = 3f;
+        [Range(1, 10)] public int maxCombo = 5;
 
         [Header("Portales")]
         [Tooltip("Portales en total que se buscan al detectar la sala, con las puertas y ventanas.")]
@@ -81,9 +169,12 @@ namespace AulaZero
         [Tooltip("Qué cosas reales tapan a los zombis.")]
         public OcclusionMode occlusion = OcclusionMode.RoomAndHands;
 
-        [Header("Sangre")]
-        [Tooltip("0 sin sangre, 1 normal, 2 mucha.")]
-        [Range(0, 2)] public int bloodAmount = 1;
+        [Header("Gore")]
+        [Tooltip("0 ceniza, sin sangre; 1 poca y se borra sola; 2 normal, se borra en cada oleada; 3 mucha y permanente.")]
+        [Range(0, 3)] public int gore = 2;
+        public BloodColor bloodColor = BloodColor.Red;
+        [Tooltip("Segundos que duran las manchas con el nivel 1.")]
+        [Range(1f, 60f)] public float lowGoreStainSeconds = 10f;
         [Tooltip("Manchas a la vez; al pasarse desaparecen las más antiguas.")]
         [Range(10, 200)] public int maxStains = 60;
         [Tooltip("Segundos que gotea una mancha del techo.")]
@@ -99,10 +190,61 @@ namespace AulaZero
         public bool autoFire;
         [Range(0.1f, 2f)] public float autoFireInterval = 0.4f;
 
-        [Header("Panel de estado")]
-        [Tooltip("Segundos que se ve el panel después de detectar la sala.")]
-        [Range(1f, 60f)] public float panelSeconds = 6f;
+        [Header("Poderes")]
+        public PowerColor powerColor = PowerColor.Blue;
+        [Tooltip("Segundos sin poderes después de cerrar el menú.")]
+        [Range(0f, 2f)] public float powersAfterMenuSeconds = 0.5f;
+
+        [Header("Rayo cargado")]
+        [Tooltip("Segundos con las dos manos juntas para la carga completa.")]
+        [Range(0.2f, 5f)] public float beamChargeSeconds = 1.2f;
+        [Tooltip("Carga mínima para poder lanzarlo.")]
+        [Range(0f, 1f)] public float beamMinCharge = 0.35f;
+        [Range(1f, 500f)] public float beamMinDamage = 60f;
+        [Range(1f, 500f)] public float beamMaxDamage = 150f;
+        [Range(0.05f, 1f)] public float beamRadius = 0.25f;
+        [Tooltip("Distancia (m) entre las palmas para empezar a cargar.")]
+        [Range(0.1f, 0.6f)] public float beamHandsDistance = 0.28f;
+        [Tooltip("Separación (m) que cancela la carga.")]
+        [Range(0.2f, 1f)] public float beamCancelDistance = 0.45f;
+        [Tooltip("Velocidad (m/s) de las manos hacia delante que lo lanza.")]
+        [Range(0.2f, 3f)] public float beamPushSpeed = 0.7f;
+
+        [Header("Escudo")]
+        [Tooltip("Segundos que aguanta seguido.")]
+        [Range(1f, 30f)] public float shieldSeconds = 4f;
+        [Tooltip("Segundos para recargarlo entero.")]
+        [Range(1f, 30f)] public float shieldRechargeSeconds = 6f;
+        [Tooltip("Grados a cada lado de la dirección del puño que protege.")]
+        [Range(10f, 180f)] public float shieldDegrees = 75f;
+
+        [Header("Ataque definitivo")]
+        [Tooltip("Segundos para llenar la barra solo con el tiempo.")]
+        [Range(5f, 300f)] public float ultimateSeconds = 90f;
+        [Tooltip("Zombis para llenar la barra solo con eliminaciones.")]
+        [Range(1, 100)] public int ultimateKills = 15;
+        [Tooltip("Segundos con el puño al cielo antes de poder abrir la mano.")]
+        [Range(0.1f, 3f)] public float ultimateHoldSeconds = 0.5f;
+        [Range(1f, 15f)] public float ultimateRadius = 4f;
+        [Tooltip("Parte de la vida que quita al jefe final.")]
+        [Range(0f, 1f)] public float ultimateBossShare = 0.35f;
+        [Tooltip("Segundos que quedan cerrados los portales.")]
+        [Range(0f, 20f)] public float ultimatePortalSeconds = 5f;
+
+        [Header("Sonido")]
+        [Range(0f, 1f)] public float volume = 0.6f;
+
+        [Header("Rendimiento")]
+        [Tooltip("Con pocos FPS baja el máximo de zombis y de manchas.")]
+        public bool adaptivePerformance = true;
+        public bool showPerformance;
+        [Tooltip("Parte de la frecuencia de las gafas por debajo de la cual se ahorra.")]
+        [Range(0.5f, 1f)] public float lowFpsShare = 0.85f;
+
+        [Header("Paneles")]
         [Range(0.5f, 3f)] public float panelDistance = 1.3f;
+        [Tooltip("Grados alrededor de una opción en los que también se elige.")]
+        [Range(0f, 30f)] public float panelMagnetDegrees = 12f;
 
         [Header("Manos")]
         [Tooltip("Fuerza de la pinza (0 a 1) a partir de la cual se activa.")]
@@ -123,12 +265,20 @@ namespace AulaZero
         [Tooltip("Segundos sin ver ninguna mano antes de avisar.")]
         [Range(2f, 60f)] public float noHandsSeconds = 12f;
 
-        [Header("Menú")]
-        [Tooltip("Segundos con la palma izquierda hacia la cara para abrirlo o cerrarlo.")]
-        [Range(0.2f, 3f)] public float menuPalmSeconds = 0.8f;
-        [Range(0.3f, 1f)] public float menuDistance = 0.5f;
+        [Tooltip("Escribe junto a cada mano la postura reconocida.")]
+        public bool showHandPose;
+
+        [Header("Menú de la muñeca")]
+        [Tooltip("Segundos mirándose la palma izquierda para abrirlo.")]
+        [Range(0.05f, 3f)] public float menuPalmSeconds = 0.3f;
+        [Tooltip("Segundos de espera antes de cerrarlo al girar la muñeca.")]
+        [Range(0f, 2f)] public float menuCloseSeconds = 0.35f;
+        [Tooltip("Distancia (m) a la que un botón atrae el pellizco.")]
+        [Range(0f, 0.1f)] public float menuMagnet = 0.035f;
 
         [Header("Editor sin gafas")]
+        [Tooltip("Aula escaneada de ejemplo, con malla como la de las gafas: 0 y 1 oficinas, 2 salón, 3 dormitorio. Con −1 se usa testRoom.")]
+        [Range(-1, 3)] public int testScan = 2;
         [Tooltip("Sala de ejemplo de Meta: 0, 3 y 6 dormitorios; 1, 2, 5 y 7 salones; 4 vacía; 8 y 9 oficinas.\nSin puerta: 2, 4, 5, 6 y 8. La 1 tiene un lado abierto.")]
         [Range(0, 9)] public int testRoom = 9;
         [Range(1f, 2f)] public float eyeHeight = 1.6f;
@@ -140,6 +290,19 @@ namespace AulaZero
 
         public void NotifyChanged() => Changed?.Invoke();
         void OnValidate() => Changed?.Invoke();
+
+        public static Color ColorOf(PowerColor color) => color switch
+        {
+            PowerColor.Red => new Color(1f, 0.3f, 0.2f), PowerColor.Purple => new Color(0.75f, 0.35f, 1f),
+            PowerColor.Green => new Color(0.3f, 1f, 0.45f), PowerColor.Gold => new Color(1f, 0.78f, 0.25f),
+            _ => new Color(0.35f, 0.8f, 1f)
+        };
+
+        public static Color ColorOf(BloodColor color) => color switch
+        {
+            BloodColor.Green => new Color(0.12f, 0.42f, 0.03f, 0.95f), BloodColor.Purple => new Color(0.32f, 0.04f, 0.45f, 0.95f),
+            _ => new Color(0.42f, 0.01f, 0.015f, 0.95f)
+        };
 
         static GameSettings s_Instance;
         static string s_Initial;   // valores al pulsar Play

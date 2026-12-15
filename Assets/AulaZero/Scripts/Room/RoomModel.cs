@@ -48,8 +48,10 @@ namespace AulaZero
             var mesh = room.GlobalMeshAnchor != null ? room.GlobalMeshAnchor.GlobalMesh : null;
             ScanMesh = mesh != null && mesh.vertexCount > 0 ? mesh : null;
             Room = room;
-            s_Ready?.Invoke();
         }
+
+        /// <summary>Avisa a los demás sistemas, cuando la sala ya tiene también sus colisiones.</summary>
+        internal static void NotifyReady() => s_Ready?.Invoke();
 
         /// <summary>Llama a action cuando haya sala; si ya la hay, en el momento.</summary>
         public static void WhenReady(Action action)

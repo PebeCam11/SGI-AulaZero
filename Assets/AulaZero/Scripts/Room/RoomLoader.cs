@@ -20,6 +20,10 @@ namespace AulaZero
         [Tooltip("Paredes y muebles opacos de la sala de prueba.")]
         public EffectMesh testPlanes;
         public StatusPanel panel;
+        [Tooltip("Aulas escaneadas de ejemplo, con malla, para el editor sin gafas.")]
+        public TextAsset[] testScans;
+        [Tooltip("Aspecto de la sala de ejemplo, que hace de sala real.")]
+        public Material testMaterial;
 
         async void Start()
         {
@@ -61,6 +65,17 @@ namespace AulaZero
 
         async Task LoadTestRoom(CancellationToken stop)
         {
+            int scan = GameSettings.Instance.testScan;
+            if (scan >= 0 && testScans.Length > 0)
+            {
+                panel.Show("Sin gafas: cargando un aula escaneada de ejemplo…");
+                var json = testScans[Mathf.Min(scan, testScans.Length - 1)];
+                var loaded = await MRUK.Instance.LoadSceneFromJsonString(json.text);
+                stop.ThrowIfCancellationRequested();
+                if (loaded != MRUK.LoadDeviceResult.Success) throw new Exception($"aula de ejemplo {json.name}: {loaded}");
+                Use(MRUK.Instance.Rooms[0], true);
+                return;
+            }
             var rooms = MRUK.Instance.SceneSettings.RoomPrefabs;
             var prefab = rooms[Mathf.Clamp(GameSettings.Instance.testRoom, 0, rooms.Length - 1)];
             panel.Show("Sin gafas: cargando la sala de prueba…");
@@ -112,11 +127,23 @@ namespace AulaZero
         void Use(MRUKRoom room, bool isTestRoom)
         {
             RoomModel.Set(room, isTestRoom);
-            (isTestRoom ? testPlanes : RoomModel.ScanMesh != null ? scanMesh : realPlanes).CreateMesh(room);
-            panel.Show(RoomModel.Summary() + (isTestRoom
-                ? "\n\nClic: disparar   1-6: gestos (Mayús: izquierda)   Tab: menú   M: ver la sala"
-                : "\n\nMano en pistola y baja el pulgar: disparar\nPalma izquierda hacia la cara: menú"));
-            panel.HideAfter(GameSettings.Instance.panelSeconds);
+            bool hasMesh = RoomModel.ScanMesh != null;
+            (hasMesh ? scanMesh : isTestRoom ? testPlanes : realPlanes).CreateMesh(room);
+            if (hasMesh && isTestRoom) ShowSimulatedReality(room);
+            RoomModel.NotifyReady();
+            Debug.Log("[AULA] " + RoomModel.Summary().Replace("\n", " | "));
+            panel.HideAfter(0f);   // a partir de aquí manda el panel de inicio
+        }
+
+        /// <summary>Sin gafas no hay passthrough: la propia malla, pintada y opaca, hace de sala real.</summary>
+        void ShowSimulatedReality(MRUKRoom room)
+        {
+            var reality = new GameObject("Sala real simulada (editor)");
+            reality.transform.SetParent(room.GlobalMeshAnchor.transform, false);
+            var mesh = Instantiate(RoomModel.ScanMesh);
+            mesh.RecalculateNormals();
+            reality.AddComponent<MeshFilter>().mesh = mesh;
+            reality.AddComponent<MeshRenderer>().sharedMaterial = testMaterial;
         }
 
         static string Explain(MRUK.LoadDeviceResult result)

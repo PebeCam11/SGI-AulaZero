@@ -184,7 +184,10 @@ namespace AulaZero
 
         /// <summary>Se puede ir andando desde ahí hasta el jugador (o hasta lo más cerca que deje la sala).</summary>
         public static bool ReachesPlayer(Vector3 from) =>
-            TryNearest(Player.FloorPosition, 2f, out var target) &&
+            TryNearest(Player.FloorPosition, 2f, out var target) && IsConnected(from, target);
+
+        /// <summary>Hay camino andando entre dos puntos transitables.</summary>
+        public static bool IsConnected(Vector3 from, Vector3 target) =>
             NavMesh.CalculatePath(from, target, NavMesh.AllAreas, s_Path.Value) &&
             s_Path.Value.status == NavMeshPathStatus.PathComplete;
     }

@@ -25,10 +25,11 @@ namespace AulaZero
         Portal m_Last;
         LineRenderer m_Pointer;
         Material m_PointerMaterial;
-        float m_PinchTime, m_PalmTime;
+        float m_PinchTime, m_PalmTime, m_SuppressedUntil;
+        bool m_Open = true, m_PalmUsed;
 
-        /// <summary>Falso mientras el jugador los tiene todos cerrados.</summary>
-        public bool AreOpen { get; private set; } = true;
+        /// <summary>Falso mientras el jugador los tiene todos cerrados, o un momento después del ataque definitivo.</summary>
+        public bool AreOpen => m_Open && Time.time >= m_SuppressedUntil;
         public int Count => m_Portals.Count;
         public IReadOnlyList<Portal> Portals => m_Portals;
 
@@ -126,6 +127,8 @@ namespace AulaZero
         /// <summary>Elige un portal libre, sin repetir el último si hay otro.</summary>
         public bool TryPick(out Portal portal)
         {
+            portal = null;
+            if (!AreOpen) return false;
             var free = m_Portals.FindAll(p => !p.IsBusy);
             if (free.Count > 1) free.Remove(m_Last);
             portal = free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
@@ -135,8 +138,21 @@ namespace AulaZero
 
         public void SetOpen(bool open)
         {
-            AreOpen = open;
-            if (!open) foreach (var portal in m_Portals) portal.Close();
+            m_Open = open;
+            m_SuppressedUntil = 0f;
+            if (!open) CloseAll();
+        }
+
+        public void CloseAll()
+        {
+            foreach (var portal in m_Portals) portal.Close();
+        }
+
+        /// <summary>Los cierra unos segundos.</summary>
+        public void Suppress(float seconds)
+        {
+            m_SuppressedUntil = Time.time + seconds;
+            CloseAll();
         }
 
         /// <summary>Pone un portal en la pared señalada o, si ya hay uno del jugador ahí, lo quita.</summary>
@@ -156,7 +172,7 @@ namespace AulaZero
                 }
             }
             if (!HasPlaced) AddAutomatic();
-            Sfx.Play(Sfx.Portal, point, 0.6f);
+            Sfx.Play(Sound.Portal, point, 0.6f);
             return true;
         }
 
@@ -193,7 +209,7 @@ namespace AulaZero
 
         void Update()
         {
-            bool playing = RoomNavMesh.IsReady && Player.IsPlaying;
+            bool playing = RoomNavMesh.IsReady && Powers.Allowed && !ChargedBeam.IsCharging;
             UpdatePlacing(playing);
             UpdatePalm(playing);
         }
@@ -214,7 +230,7 @@ namespace AulaZero
             float before = m_PinchTime;
             m_PinchTime += Time.deltaTime;
             if (before < seconds && m_PinchTime >= seconds && !PlaceOrRemove(hand.State.pointer))
-                Sfx.Play(Sfx.Hurt, point, 0.6f);   // ahí no cabe
+                Sfx.Play(Sound.Deny, point, 0.8f);   // ahí no cabe
         }
 
         static bool TryHitWallIf(bool condition, Ray ray, out Vector3 point)
@@ -226,11 +242,13 @@ namespace AulaZero
         void UpdatePalm(bool playing)
         {
             float before = m_PalmTime, seconds = GameSettings.Instance.palmUpSeconds;
-            m_PalmTime = playing && ((Hand.Left.PalmUp && Hand.Left.Pose == HandPose.Open) ||
-                                     (Hand.Right.PalmUp && Hand.Right.Pose == HandPose.Open)) ? before + Time.deltaTime : 0f;
+            bool palm = (Hand.Left.PalmUp && Hand.Left.Pose == HandPose.Open) || (Hand.Right.PalmUp && Hand.Right.Pose == HandPose.Open);
+            // La palma que acaba de lanzar el ataque definitivo no cuenta hasta bajarla
+            m_PalmUsed = Ultimate.UsesPalmUp || (m_PalmUsed && palm);
+            m_PalmTime = playing && palm && !m_PalmUsed ? before + Time.deltaTime : 0f;
             if (before >= seconds || m_PalmTime < seconds) return;
             SetOpen(!AreOpen);
-            Sfx.Play(AreOpen ? Sfx.Portal : Sfx.Respawn, Camera.main.transform.position, 0.7f);
+            Sfx.PlayUi(AreOpen ? Sound.Portal : Sound.Respawn, 0.7f);
         }
 
         static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);

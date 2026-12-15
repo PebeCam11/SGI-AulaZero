@@ -149,7 +149,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: AulaZero::AulaZero.Player
   vignetteMaterial: {fileID: 2100000, guid: 28a18063c47dbf649a20a5cb13bb7b80, type: 2}
-  panel: {fileID: 175107748}
 --- !u!4 &47733018
 Transform:
   m_ObjectHideFlags: 0
@@ -1005,8 +1004,12 @@ GameObject:
   m_Component:
   - component: {fileID: 1230070953}
   - component: {fileID: 1230070952}
+  - component: {fileID: 1230070957}
+  - component: {fileID: 1230070956}
+  - component: {fileID: 1230070955}
+  - component: {fileID: 1230070954}
   m_Layer: 0
-  m_Name: Disparo
+  m_Name: Poderes
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1039,6 +1042,56 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1230070954
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1230070951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b0a0f6411fabd246be054aed2994ef5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.Ultimate
+  portals: {fileID: 1620796149}
+--- !u!114 &1230070955
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1230070951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e36214d8163456c4ca64a4a7fb871573, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.Shield
+--- !u!114 &1230070956
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1230070951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bea3b636031a11b4bbb672939dfa09c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.ChargedBeam
+--- !u!114 &1230070957
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1230070951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab8ba61cf57d3114d90d64794dab34eb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.Powers
+  energyMaterial: {fileID: 2100000, guid: f44ce552a412a8246ad8aeed72451a29, type: 2}
 --- !u!1 &1299593980
 GameObject:
   m_ObjectHideFlags: 0
@@ -1072,9 +1125,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: AulaZero::AulaZero.RoomDebugView
   surfaceMaterial: {fileID: 2100000, guid: 2c1059f6772976a4eafe70bb0590d23e, type: 2}
-  realMeshes:
-  - {fileID: 1864343347}
-  - {fileID: 2003196150}
+  scanMesh: {fileID: 1864343347}
+  realPlanes: {fileID: 2003196150}
 --- !u!114 &1299593982
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1091,6 +1143,12 @@ MonoBehaviour:
   realPlanes: {fileID: 2003196150}
   testPlanes: {fileID: 2082501864}
   panel: {fileID: 175107748}
+  testScans:
+  - {fileID: 4900000, guid: 5c33e7b3e50fc944889c808743559b6f, type: 3}
+  - {fileID: 4900000, guid: 1c73847af159bbe49ab9032ccd89a381, type: 3}
+  - {fileID: 4900000, guid: 373694211c1d9ea4ab07bff51169e3c3, type: 3}
+  - {fileID: 4900000, guid: e74ccdce0174db947ab8611a1b39d5ba, type: 3}
+  testMaterial: {fileID: 2100000, guid: 3459db7e6ad97d444acc2b44f3b764e5, type: 2}
 --- !u!4 &1299593983
 Transform:
   m_ObjectHideFlags: 0
@@ -1286,6 +1344,82 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1628689181
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1628689185}
+  - component: {fileID: 1628689184}
+  - component: {fileID: 1628689183}
+  - component: {fileID: 1628689182}
+  m_Layer: 0
+  m_Name: Partida
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1628689182
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628689181}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34c4e8bc6b92e1145a241d348c5bfa0a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.Hud
+  director: {fileID: 1628689184}
+  portals: {fileID: 1620796149}
+--- !u!114 &1628689183
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628689181}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 911397203aae8894e814176eecafe6f1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.PerformanceMonitor
+--- !u!114 &1628689184
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628689181}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cb3b49254b426849be7bce7b4b167bd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.GameDirector
+  spawner: {fileID: 1620796150}
+  portals: {fileID: 1620796149}
+  blood: {fileID: 1511322894}
+  hud: {fileID: 1628689182}
+--- !u!4 &1628689185
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628689181}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1729920669
 GameObject:
   m_ObjectHideFlags: 0
@@ -1347,7 +1481,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: meta.xr.mrutilitykit::Meta.XR.MRUtilityKit.EffectMesh
   SpawnOnStart: 0
-  MeshMaterial: {fileID: 2100000, guid: d90e11b87cf39a1419c03a145a8b6a89, type: 2}
+  MeshMaterial: {fileID: 2100000, guid: 94b9a11d8562a1642afdfc738a4a7b0f, type: 2}
   BarycentricCoordinatesEnabled: 1
   Colliders: 1
   CutHoles: 0
@@ -1403,8 +1537,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d2b68daa2087fe44f8001c7f7595c37b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: AulaZero::AulaZero.GameMenu
+  director: {fileID: 1628689184}
   portals: {fileID: 1620796149}
-  roomView: {fileID: 1299593981}
   blood: {fileID: 1511322894}
 --- !u!4 &1892830843
 Transform:
@@ -1650,3 +1784,4 @@ SceneRoots:
   - {fileID: 1230070953}
   - {fileID: 1511322895}
   - {fileID: 1892830843}
+  - {fileID: 1628689185}

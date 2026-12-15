@@ -7,11 +7,15 @@ namespace AulaZero
     /// <summary>
     /// Manos de teclado para jugar en el editor sin gafas. Teclas 1 a 6: postura de la mano derecha; con Mayús, de la
     /// izquierda. La derecha apunta al ratón y el clic izquierdo baja el pulgar (en pistola) o cierra la pinza.
+    /// Mantener C junta las dos manos y al soltarla empujan (rayo); mantener G levanta el puño izquierdo (escudo);
+    /// mantener U pone el puño al cielo y al soltarla se abre (definitivo); Tab mira la palma izquierda (menú).
     /// </summary>
     [DefaultExecutionOrder(-90)]
     public class HandSimulator : MonoBehaviour
     {
-        enum Posture { Relaxed, Pistol, Fist, Open, Pinch, PalmToFace, PalmUp }
+        public enum Posture { Relaxed, Pistol, Fist, Open, Pinch, PalmToFace, PalmUp, FistUp, RaisedFist, BeamHold, BeamPush }
+
+        const float PushSeconds = 0.25f, OpenUpSeconds = 0.8f;
 
         static readonly Posture[] s_Keys =
             { Posture.Pistol, Posture.Fist, Posture.Open, Posture.Pinch, Posture.PalmToFace, Posture.PalmUp };
@@ -19,23 +23,45 @@ namespace AulaZero
         static readonly HandState[] s_States = new HandState[2];
         static readonly Posture[] s_Postures = new Posture[2];
 
+        static float s_PushTime = 10f, s_OpenTime = 10f;
+        static bool s_WasHolding, s_WasFistUp;
+
+        /// <summary>Teclas mantenidas, que las pruebas también pueden fijar: rayo, escudo y definitivo.</summary>
+        public static bool HoldBeam, HoldShield, HoldUltimate;
+        /// <summary>Punto del mundo al que apunta la mano derecha en las pruebas, en lugar del ratón.</summary>
+        public static Vector3? AimAt;
+        public static bool Click;
+
         public Material material;
         readonly View[] m_Views = new View[2];
 
         /// <summary>Estado simulado; sin simulador activo, mano no detectada.</summary>
         public static HandState Read(bool left) => s_States[left ? 0 : 1];
 
-        void OnEnable() => (s_Postures[0], s_Postures[1]) = (Posture.Relaxed, Posture.Pistol);
+        public static void SetPosture(bool left, Posture posture) => s_Postures[left ? 0 : 1] = posture;
+        public static Posture PostureOf(bool left) => s_Postures[left ? 0 : 1];
+
+        void OnEnable()
+        {
+            (s_Postures[0], s_Postures[1]) = (Posture.Relaxed, Posture.Pistol);
+            (s_PushTime, s_OpenTime, s_WasHolding, s_WasFistUp) = (10f, 10f, false, false);
+            HoldBeam = HoldShield = HoldUltimate = Click = false;
+            AimAt = null;
+        }
 
         void OnDisable() => s_States[0] = s_States[1] = default;
 
         void Update()
         {
             bool active = Application.isEditor && !XRSettings.isDeviceActive && RoomModel.IsReady;
-            if (active) ReadKeys();
+            if (active)
+            {
+                ReadKeys();
+                UpdateHolds();
+            }
             for (int i = 0; i < 2; i++)
             {
-                s_States[i] = active ? Build(i == 0, s_Postures[i]) : default;
+                s_States[i] = active ? Build(i == 0, Current(i == 0)) : default;
                 m_Views[i] ??= new View(i == 0 ? "Mano simulada izquierda" : "Mano simulada derecha", transform, material);
                 m_Views[i].Show(s_States[i]);
             }
@@ -49,6 +75,29 @@ namespace AulaZero
             for (int i = 0; i < s_Keys.Length; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame)
                     s_Postures[hand] = s_Postures[hand] == s_Keys[i] ? Posture.Relaxed : s_Keys[i];
+            if (keys.tabKey.wasPressedThisFrame)
+                s_Postures[0] = s_Postures[0] == Posture.PalmToFace ? Posture.Relaxed : Posture.PalmToFace;
+        }
+
+        static bool Pressed(Key key) => Keyboard.current != null && Keyboard.current[key].isPressed;
+
+        static void UpdateHolds()
+        {
+            bool holding = HoldBeam || Pressed(Key.C), fistUp = HoldUltimate || Pressed(Key.U);
+            s_PushTime = s_WasHolding && !holding ? 0f : s_PushTime + Time.unscaledDeltaTime;
+            s_OpenTime = s_WasFistUp && !fistUp ? 0f : s_OpenTime + Time.unscaledDeltaTime;
+            (s_WasHolding, s_WasFistUp) = (holding, fistUp);
+        }
+
+        /// <summary>Las teclas mantenidas mandan sobre la postura elegida.</summary>
+        static Posture Current(bool left)
+        {
+            if (s_WasHolding) return Posture.BeamHold;
+            if (s_PushTime < PushSeconds) return Posture.BeamPush;
+            if (!left && s_WasFistUp) return Posture.FistUp;
+            if (!left && s_OpenTime < OpenUpSeconds) return Posture.PalmUp;
+            if (left && (HoldShield || Pressed(Key.G))) return Posture.RaisedFist;
+            return s_Postures[left ? 0 : 1];
         }
 
         static HandState Build(bool left, Posture posture)
@@ -56,29 +105,42 @@ namespace AulaZero
             var cam = Camera.main;
             var head = cam.transform;
             var mouse = Mouse.current;
-            bool click = !left && mouse != null && mouse.leftButton.isPressed;
-            var palm = head.TransformPoint(new Vector3(left ? -0.17f : 0.14f, -0.14f, 0.32f));
-            var direction = head.forward;
-            var pointer = new Ray(palm, direction);
-            if (!left && mouse != null)
+            bool click = !left && (Click || (mouse != null && mouse.leftButton.isPressed));
+            bool beam = posture is Posture.BeamHold or Posture.BeamPush;
+            var place = posture switch
+            {
+                Posture.BeamHold => new Vector3(left ? -0.07f : 0.07f, -0.08f, 0.35f),
+                Posture.BeamPush => new Vector3(left ? -0.07f : 0.07f, -0.08f, 0.35f + 0.3f * Mathf.Clamp01(s_PushTime / PushSeconds)),
+                Posture.RaisedFist => new Vector3(-0.14f, -0.1f, 0.38f),
+                Posture.PalmToFace when left => new Vector3(-0.05f, -0.2f, 0.42f),
+                _ => new Vector3(left ? -0.17f : 0.14f, -0.14f, 0.32f)
+            };
+            var palm = head.TransformPoint(place);
+            var direction = beam ? head.up : head.forward;
+            var pointer = new Ray(palm, head.forward);
+            if (!left && !beam && (AimAt.HasValue || mouse != null))
             {
                 // El rayo sale de la cámara para señalar justo lo que hay bajo el ratón
-                pointer = cam.ScreenPointToRay(mouse.position.ReadValue());
+                pointer = AimAt.HasValue ? new Ray(head.position, (AimAt.Value - head.position).normalized)
+                                         : cam.ScreenPointToRay(mouse.position.ReadValue());
                 direction = (pointer.GetPoint(Physics.Raycast(pointer, out var hit, 15f) ? hit.distance : 5f) - palm).normalized;
             }
 
-            float index = posture is Posture.Fist ? 0f : posture is Posture.Relaxed or Posture.Pinch ? 0.55f : 1f;
-            float rest = posture is Posture.Pistol or Posture.Fist ? 0f : posture is Posture.Relaxed or Posture.Pinch ? 0.55f : 1f;
-            bool pinch = posture == Posture.Pinch || (click && posture != Posture.Pistol);
+            bool fist = posture is Posture.Fist or Posture.FistUp or Posture.RaisedFist;
+            float index = fist ? 0f : posture is Posture.Relaxed or Posture.Pinch ? 0.55f : 1f;
+            float rest = fist || posture == Posture.Pistol ? 0f : posture is Posture.Relaxed or Posture.Pinch ? 0.55f : 1f;
+            bool pinch = posture == Posture.Pinch || (click && posture is Posture.Relaxed or Posture.Open);
             var normal = posture switch
             {
                 Posture.PalmToFace => (head.position - palm).normalized,
-                Posture.PalmUp => Vector3.up,
+                Posture.PalmUp or Posture.FistUp => Vector3.up,
+                Posture.BeamHold or Posture.BeamPush => head.forward,
                 _ => -head.up,
             };
             return new HandState
             {
                 tracked = true,
+                simulated = true,
                 wrist = palm - direction * 0.08f,
                 palm = palm,
                 palmNormal = normal,
@@ -86,6 +148,7 @@ namespace AulaZero
                 indexDirection = direction,
                 index = index, middle = rest, ring = rest, little = rest,
                 systemPinch = pinch ? 1f : 0f,
+                pinchPoint = palm + direction * 0.1f,
                 pinchDistance = pinch ? 0.01f : 0.08f,
                 thumbDistance = posture == Posture.Pistol && click ? 0.02f : 0.07f,
                 hasPointer = true,

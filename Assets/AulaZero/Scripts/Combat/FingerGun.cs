@@ -24,10 +24,15 @@ namespace AulaZero
 
         void Update()
         {
-            bool allowed = RoomModel.IsReady && Player.IsPlaying;
+            bool allowed = Powers.Allowed;
             m_Barrels[0].Update(Hand.Left, allowed);
             m_Barrels[1].Update(Hand.Right, allowed);
         }
+
+        /// <summary>Disparos hechos y acertados, para la precisión de los resultados.</summary>
+        public static int Shots { get; private set; }
+        public static int Hits { get; private set; }
+        public static void ResetStats() => Shots = Hits = 0;
 
         /// <summary>
         /// Dispara por el rayo y devuelve dónde acaba. Si no da de lleno a ningún zombi, acierta al más cercano
@@ -40,7 +45,13 @@ namespace AulaZero
             var target = found ? hit.collider.GetComponentInParent<Zombie>() : null;
             var end = found ? hit.point : ray.GetPoint(MaxDistance);
             if (target == null) target = Assist(ray, settings.aimAssistDegrees, ref end);
-            if (target != null) target.TakeDamage(new DamageInfo(settings.shotDamage, end, (end - ray.origin).normalized));
+            Shots++;
+            if (target != null)
+            {
+                Hits++;
+                Powers.Damage(target, settings.shotDamage, end, (end - ray.origin).normalized);
+            }
+            else if (found) Blood.Scorch(ray, 0.1f);
             return end;
         }
 
@@ -54,7 +65,7 @@ namespace AulaZero
                 // Del pecho a la cabeza, el punto más cercano a la línea de tiro
                 for (int i = 0; i < 3; i++)
                 {
-                    var point = zombie.transform.position + Vector3.up * (zombie.Height * (0.5f + 0.2f * i));
+                    var point = zombie.AimPoint(i);
                     float angle = Vector3.Angle(ray.direction, point - ray.origin);
                     if (angle >= bestAngle) continue;
                     // A la vista: lo primero que se toca hacia él es él mismo
@@ -80,7 +91,6 @@ namespace AulaZero
             public Barrel(Transform parent, Material material)
             {
                 m_Aim = Line("Puntería", parent, material, 0.004f);
-                m_Aim.startColor = new Color(0.4f, 0.9f, 1f, 0.6f);
                 m_Aim.endColor = Color.clear;
                 m_Trace = Line("Disparo", parent, material, 0.014f);
             }
@@ -107,6 +117,7 @@ namespace AulaZero
                     while (m_History.Count > 1 && Time.time - m_History.Peek().time > AimDelay) m_History.Dequeue();
                     m_Aim.SetPosition(0, ray.origin);
                     m_Aim.SetPosition(1, ray.GetPoint(3f));
+                    m_Aim.startColor = Tint(0.6f);
                     if ((hand.TriggerDown || settings.autoFire) && Time.time >= m_NextShot)
                     {
                         m_NextShot = Time.time + (settings.autoFire ? settings.autoFireInterval : settings.shotInterval);
@@ -116,8 +127,15 @@ namespace AulaZero
                 else m_History.Clear();
 
                 m_Trace.enabled = m_TraceLeft > 0f;
-                m_Trace.startColor = m_Trace.endColor = new Color(0.4f, 0.9f, 1f, Mathf.Clamp01(m_TraceLeft / TraceSeconds));
+                m_Trace.startColor = m_Trace.endColor = Tint(Mathf.Clamp01(m_TraceLeft / TraceSeconds));
                 m_TraceLeft -= Time.deltaTime;
+            }
+
+            static Color Tint(float alpha)
+            {
+                var color = Powers.Color;
+                color.a = alpha;
+                return color;
             }
 
             void Fire(Vector3 tip, Ray ray)
@@ -125,7 +143,7 @@ namespace AulaZero
                 m_Trace.SetPosition(0, tip);
                 m_Trace.SetPosition(1, Shoot(ray));
                 m_TraceLeft = TraceSeconds;
-                Sfx.Play(Sfx.Zap, tip, 0.5f);
+                Sfx.Play(Sound.Shot, tip, 0.5f);
             }
         }
     }

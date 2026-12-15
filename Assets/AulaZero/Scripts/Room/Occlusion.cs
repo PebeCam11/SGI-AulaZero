@@ -21,11 +21,14 @@ namespace AulaZero
         readonly List<Material> m_HandMaterials = new();
         static Mesh s_Quad, s_Cube;
 
+        static readonly int s_StencilId = Shader.PropertyToID("_Stencil");
+
         public int OccluderCount => m_Occluders.Count;
 
         void OnEnable()
         {
             m_HandMaterials.Clear();
+            handMaterial.SetFloat(s_StencilId, 1f);   // a través de las manos no se ve la silueta de los zombis
             foreach (var hand in hands) m_HandMaterials.Add(hand.GetComponent<SkinnedMeshRenderer>().sharedMaterial);
             GameSettings.Instance.Changed += Apply;
             RoomModel.WhenReady(Build);

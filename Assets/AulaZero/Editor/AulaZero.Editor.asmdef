@@ -1,0 +1,6 @@
+{
+    "name": "AulaZero.Editor",
+    "rootNamespace": "AulaZero.EditorTests",
+    "references": ["AulaZero", "Oculus.VR", "meta.xr.mrutilitykit"],
+    "includePlatforms": ["Editor"]
+}

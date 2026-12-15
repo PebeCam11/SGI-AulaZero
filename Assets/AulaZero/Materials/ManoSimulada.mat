@@ -25,10 +25,13 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _Dissolve: 0
+    - _FadeNear: 0
     - _Flash: 0
     m_Colors:
     - _ClipPlane: {r: 0, g: 0, b: 0, a: 1}
     - _Glow: {r: 0, g: 0, b: 0, a: 1}
+    - _OutlineColor: {r: 0, g: 0, b: 0, a: 1}
     - _PantsColor: {r: 0.20999995, g: 0.26999995, b: 0.42999998, a: 1}
     - _ShirtColor: {r: 0.45, g: 0.34999996, b: 0.31999996, a: 1}
     - _SkinColor: {r: 0.85, g: 0.65, b: 0.52, a: 1}

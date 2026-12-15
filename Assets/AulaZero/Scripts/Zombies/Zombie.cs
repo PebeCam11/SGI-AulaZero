@@ -6,11 +6,22 @@ using Random = UnityEngine.Random;
 
 namespace AulaZero
 {
-    public enum ZombieState { Inactive, Rising, Emerging, Walking, Attacking, Dying }
+    /// <summary>Mismo orden que GameSettings.zombieTypes.</summary>
+    public enum ZombieType { Walker, Climber, Jumper, Crawler }
+
+    public enum ZombieState { Inactive, Rising, Emerging, Walking, Attacking, Climbing, Jumping, Hiding, Dying }
+
+    /// <summary>Qué zombi hay que sacar.</summary>
+    public struct ZombieOrder
+    {
+        public ZombieType type;
+        public bool boss;
+    }
 
     /// <summary>
-    /// Zombi base: sale de un portal (o se levanta del suelo), va hasta el jugador rodeando los muebles, le pega de
-    /// cerca, recibe daño y muere. Lo crea y lo reutiliza ZombieSpawner.
+    /// Zombi: sale de un portal (o se levanta del suelo), va hasta el jugador, le pega de cerca, recibe daño y muere.
+    /// Según su tipo rodea los muebles, se sube a ellos o los salta, y puede esconderse detrás cuando lo miran.
+    /// Lo crea y lo reutiliza ZombieSpawner.
     /// </summary>
     [RequireComponent(typeof(ZombieAnimator), typeof(CapsuleCollider), typeof(NavMeshAgent))]
     public class Zombie : MonoBehaviour, IDamageable
@@ -18,7 +29,8 @@ namespace AulaZero
         const float ModelHeight = 1.6f;      // altura de las mallas con escala 1
         const float RouteSeconds = 0.3f;     // cada cuánto se recalcula la ruta
         const float OverFurniture = 0.6f;    // lo que se estira si un mueble no le deja acercarse más
-        const float InsideDistance = 0.45f;  // lo que empieza por detrás de la pared al salir de un portal
+        const float CrouchSeconds = 0.35f, LandSeconds = 0.25f;
+        const float GazeDegrees = 12f, HideNearest = 2.5f, HideFarthest = 7f;
 
         [Header("Aspecto")]
         public Renderer[] renderers;
@@ -32,8 +44,11 @@ namespace AulaZero
         static readonly int s_Pants = Shader.PropertyToID("_PantsColor");
         static readonly int s_Flash = Shader.PropertyToID("_Flash");
         static readonly int s_Clip = Shader.PropertyToID("_ClipPlane");
+        static readonly int s_Outline = Shader.PropertyToID("_OutlineColor");
+        static readonly int s_Dissolve = Shader.PropertyToID("_Dissolve");
         static readonly Vector4 s_NoClip = new(0f, 0f, 0f, 1f);
 
+        static readonly Color s_BossColor = new(1f, 0.1f, 0.05f);
         static readonly Color s_SkinTone = new(0.45f, 0.62f, 0.38f);
         static readonly Color[] s_Shirts =
         {
@@ -51,26 +66,63 @@ namespace AulaZero
         CapsuleCollider m_Collider;
         NavMeshAgent m_Agent;
         MaterialPropertyBlock m_Block;
+        BossBar m_Bar;
         Action<Zombie> m_Finished;
-        float m_StateTime, m_SpeedFactor, m_Flash, m_NextRoute, m_NextAttack, m_Reach;
+        float m_StateTime, m_SpeedFactor, m_Flash, m_NextRoute, m_NextAttack, m_Reach, m_NextMoan;
         Vector3 m_EmergeFrom, m_EmergeTo;
+        Crossing m_Crossing;
+        readonly Vector3[] m_ClimbPath = new Vector3[4];
+        int m_ClimbStep;
+        bool m_GoingToCross, m_GoingToHide, m_Ash;
+        Vector3 m_HideSpot;
+        float m_NextCross, m_CrossUntil, m_NextHide, m_HideUntil, m_JumpSeconds;
 
+        /// <summary>Un zombi ha muerto por un golpe.</summary>
+        public static event Action<Zombie, DamageInfo> Killed;
         /// <summary>Zombis en la sala, también los que están muriendo.</summary>
         public static IReadOnlyList<Zombie> Active => s_Active;
 
+        public static int AliveCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var zombie in s_Active) if (zombie.IsAlive) count++;
+                return count;
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_Active.Clear();
+            Killed = null;
+        }
+
+        public ZombieType Type { get; private set; }
+        public bool IsBoss { get; private set; }
         public ZombieState State { get; private set; }
         public float Health { get; private set; }
-        /// <summary>Altura en metros.</summary>
+        public float MaxHealth { get; private set; }
+        /// <summary>Altura en metros, de pie.</summary>
         public float Height { get; private set; }
         public bool IsAlive => State is not (ZombieState.Inactive or ZombieState.Dying);
-        /// <summary>De 0 a 1 al levantarse, salir del portal o morir.</summary>
+        /// <summary>De 0 a 1 al levantarse, salir del portal, saltar o morir.</summary>
         public float Progress => Mathf.Clamp01(m_StateTime / (State switch
         {
             ZombieState.Dying => GameSettings.Instance.zombieDeathSeconds,
             ZombieState.Emerging => Vector3.Distance(m_EmergeFrom, m_EmergeTo) / Speed,
+            ZombieState.Jumping => CrouchSeconds + m_JumpSeconds + LandSeconds,
             _ => GameSettings.Instance.zombieRiseSeconds,
         }));
-        float Speed => GameSettings.Instance.zombieSpeed * m_SpeedFactor;
+        /// <summary>Está en el aire, en mitad de un salto.</summary>
+        public bool IsAirborne => State == ZombieState.Jumping && m_StateTime > CrouchSeconds && m_StateTime < CrouchSeconds + m_JumpSeconds;
+        /// <summary>Trepa o baja por el lado de un mueble.</summary>
+        public bool IsOnSide => State == ZombieState.Climbing && m_ClimbStep != 2;
+
+        float Speed => GameSettings.Instance.zombieSpeed * Stats.speed * m_SpeedFactor * GameDirector.SpeedFactor;
+        ZombieTypeSettings Stats => GameSettings.Instance.zombieTypes[(int)Type];
+        bool Crawls => Type == ZombieType.Crawler;
 
         void Awake()
         {
@@ -91,29 +143,41 @@ namespace AulaZero
             return Mathf.Clamp(ceilingHeight * settings.zombieCeilingRatio, settings.zombieMinHeight, settings.zombieMaxHeight);
         }
 
-        /// <summary>Los retira a todos sin sangre ni contar como eliminados.</summary>
-        public static void RemoveAll()
+        /// <summary>Los retira a todos sin sangre ni contar como eliminados; con ash, deshaciéndose en ceniza.</summary>
+        public static void RemoveAll(bool ash = false)
         {
-            for (int i = s_Active.Count - 1; i >= 0; i--) s_Active[i].Finish();
+            for (int i = s_Active.Count - 1; i >= 0; i--)
+            {
+                var zombie = s_Active[i];
+                if (!ash) zombie.Finish();
+                else if (zombie.IsAlive) zombie.Die(true);
+            }
         }
+
+        /// <summary>Punto del cuerpo para apuntar: 0 pecho, 2 cabeza.</summary>
+        public Vector3 AimPoint(int index) => Crawls
+            ? transform.position + Vector3.up * (Height * 0.16f) + transform.forward * (Height * 0.22f * index)
+            : transform.position + Vector3.up * (Height * (0.5f + 0.2f * index));
 
         // ---------------------------------------------------------------- aparición
 
         /// <summary>Se levanta del suelo. finished se llama cuando ya se puede volver a usar.</summary>
-        public void Rise(Vector3 position, Action<Zombie> finished)
+        public void Rise(ZombieOrder order, Vector3 position, Action<Zombie> finished)
         {
-            Prepare(position, finished);
+            Prepare(order, position, finished);
             transform.rotation = Facing(Player.FloorPosition - position);
             Enter(ZombieState.Rising);
             m_Animator.Restart();
         }
 
         /// <summary>Sale por un hueco de la pared: lo que aún está detrás del plano de la pared no se ve.</summary>
-        public void Emerge(Vector3 wallPoint, Vector3 normal, Vector3 exit, Action<Zombie> finished)
+        public void Emerge(ZombieOrder order, Vector3 wallPoint, Vector3 normal, Vector3 exit, Action<Zombie> finished)
         {
-            m_EmergeFrom = wallPoint - normal * InsideDistance;
+            // El cuerpo entero empieza detrás: el reptante va tumbado y ocupa más
+            float behind = order.type == ZombieType.Crawler && !order.boss ? 0.9f : order.boss ? 0.65f : 0.45f;
+            m_EmergeFrom = wallPoint - normal * behind;
             m_EmergeTo = exit;
-            Prepare(m_EmergeFrom, finished);
+            Prepare(order, m_EmergeFrom, finished);
             transform.rotation = Facing(normal);
             m_Block.SetVector(s_Clip, new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, wallPoint)));
             ShowBlock();
@@ -121,16 +185,27 @@ namespace AulaZero
             m_Animator.Restart();
         }
 
-        void Prepare(Vector3 position, Action<Zombie> finished)
+        void Prepare(ZombieOrder order, Vector3 position, Action<Zombie> finished)
         {
             var settings = GameSettings.Instance;
             m_Finished = finished;
-            Health = settings.zombieHealth;
-            Height = HeightFor(RoomModel.CeilingHeight) * Random.Range(0.94f, 1.06f);
-            m_SpeedFactor = Random.Range(0.9f, 1.12f);
+            IsBoss = order.boss;
+            Type = order.boss ? ZombieType.Walker : order.type;
+            Health = MaxHealth = Stats.health * GameDirector.HealthFactor * (IsBoss ? settings.bossHealthFactor : 1f);
+            Height = HeightFor(RoomModel.CeilingHeight) * (IsBoss ? settings.bossSizeFactor : Random.Range(0.94f, 1.06f));
+            Height = Mathf.Min(Height, RoomModel.CeilingHeight * 0.92f);
+            m_SpeedFactor = IsBoss ? 0.8f : Random.Range(0.9f, 1.1f);
             m_Flash = 0f;
+            m_GoingToCross = m_GoingToHide = m_Ash = false;
+            m_NextCross = 0f;
+            m_NextHide = Time.time + Random.Range(1f, 3f);
+            m_NextMoan = Time.time + Random.Range(2f, 6f);
             m_Agent.enabled = false;
             m_Collider.enabled = true;
+            // El reptante va tumbado a lo largo de su dirección
+            m_Collider.direction = Crawls ? 2 : 1;
+            m_Collider.center = Crawls ? new Vector3(0f, 0.25f, 0.1f) : new Vector3(0f, ModelHeight * 0.5f, 0f);
+            m_Collider.height = ModelHeight;
             transform.localScale = Vector3.one * (Height / ModelHeight);
             transform.position = position;
 
@@ -139,10 +214,16 @@ namespace AulaZero
             m_Block.SetColor(s_Skin, s_SkinTone * Random.Range(0.85f, 1.1f));
             m_Block.SetColor(s_Shirt, s_Shirts[Random.Range(0, s_Shirts.Length)]);
             m_Block.SetColor(s_Pants, s_Trousers[Random.Range(0, s_Trousers.Length)]);
+            m_Block.SetColor(s_Outline, IsBoss ? s_BossColor : Stats.color);
             m_Block.SetVector(s_Clip, s_NoClip);
             m_Block.SetFloat(s_Flash, 0f);
+            m_Block.SetFloat(s_Dissolve, 0f);
             ShowBlock();
             gameObject.SetActive(true);
+            if (!IsBoss) return;
+            if (m_Bar == null) m_Bar = new GameObject("Vida del jefe").AddComponent<BossBar>();
+            m_Bar.Show(this);
+            Sfx.Play(Sound.BossRoar, position);
         }
 
         // ---------------------------------------------------------------- daño
@@ -155,10 +236,16 @@ namespace AulaZero
             Blood.Hit(info.point, info.direction, Health <= 0f);
             if (Health > 0f)
             {
-                m_Animator.Hit();
+                if (!IsBoss) m_Animator.Hit();   // al jefe no lo frenan los golpes
                 return;
             }
-            Player.Instance.Kills++;
+            Die(GameSettings.Instance.gore == 0);
+            Killed?.Invoke(this, info);
+        }
+
+        void Die(bool ash)
+        {
+            m_Ash = ash;
             m_Collider.enabled = false;   // los muertos no paran los disparos
             m_Agent.enabled = false;
             Enter(ZombieState.Dying);
@@ -189,24 +276,25 @@ namespace AulaZero
                 m_Block.SetFloat(s_Flash, m_Flash);
                 ShowBlock();
             }
+            if (Time.time > m_NextMoan && IsAlive)
+            {
+                m_NextMoan = Time.time + Random.Range(4f, 9f);
+                Sfx.Play(Sound.Moan, transform.position + Vector3.up * Height, 0.6f, IsBoss ? 0.6f : Random.Range(0.85f, 1.2f));
+            }
 
             switch (State)
             {
-                case ZombieState.Rising when Progress >= 1f:
-                    StartWalking();
+                case ZombieState.Rising when Progress >= 1f: StartWalking(); break;
+                case ZombieState.Emerging: ComeOut(Progress); break;
+                case ZombieState.Walking: Walk(); break;
+                case ZombieState.Attacking: Attack(); break;
+                case ZombieState.Climbing: Climb(); break;
+                case ZombieState.Jumping: Jump(); break;
+                case ZombieState.Hiding:
+                    Turn(Player.FloorPosition - transform.position);
+                    if (Time.time >= m_HideUntil) StartWalking();
                     break;
-                case ZombieState.Emerging:
-                    ComeOut(Progress);
-                    break;
-                case ZombieState.Walking:
-                    Walk();
-                    break;
-                case ZombieState.Attacking:
-                    Attack();
-                    break;
-                case ZombieState.Dying when Progress >= 1f:
-                    Finish();
-                    break;
+                case ZombieState.Dying: Fall(); break;
             }
         }
 
@@ -227,6 +315,7 @@ namespace AulaZero
         {
             Enter(ZombieState.Walking);
             m_NextRoute = 0f;
+            m_GoingToCross = m_GoingToHide = false;
             if (!RoomNavMesh.IsReady || !RoomNavMesh.TryNearest(transform.position, 0.6f, out var start)) return;
             m_Agent.enabled = true;
             m_Agent.Warp(start);
@@ -245,13 +334,28 @@ namespace AulaZero
                 if (Time.time >= m_NextRoute)
                 {
                     m_NextRoute = Time.time + RouteSeconds;
-                    if (RoomNavMesh.TryNearest(Player.FloorPosition, 2f, out var target)) m_Agent.SetDestination(target);
+                    Decide(distance);
                 }
                 m_Agent.speed = Speed * m_Animator.Gait;
                 position = m_Agent.nextPosition;
-                // Los muebles no siempre dejan llegar más cerca
                 bool routeEnded = m_Agent.hasPath && !m_Agent.pathPending && m_Agent.remainingDistance < 0.15f;
-                if (routeEnded && !arrived)
+                if (m_GoingToCross && Flat(m_Crossing.takeoff - position).magnitude < 0.2f)
+                {
+                    StartCrossing();
+                    return;
+                }
+                if (m_GoingToHide)
+                {
+                    if (Flat(m_HideSpot - position).magnitude < 0.2f)
+                    {
+                        m_HideUntil = Time.time + settings.hideSeconds * Random.Range(0.7f, 1.3f);
+                        m_Agent.enabled = false;
+                        Enter(ZombieState.Hiding);
+                        return;
+                    }
+                }
+                // Los muebles no siempre dejan llegar más cerca
+                else if (routeEnded && !arrived && !m_GoingToCross)
                 {
                     if (distance <= settings.zombieAttackRange + OverFurniture) arrived = true;
                     else m_Agent.enabled = false;   // sin camino hasta el jugador: va derecho
@@ -273,6 +377,94 @@ namespace AulaZero
             if (m_Agent.enabled && m_Agent.isOnNavMesh) m_Agent.ResetPath();
         }
 
+        /// <summary>Elige a dónde va: a cruzar un mueble, a esconderse o hasta el jugador.</summary>
+        void Decide(float distance)
+        {
+            var settings = GameSettings.Instance;
+            if (m_GoingToHide && m_Agent.SetDestination(m_HideSpot)) return;
+            if (TryGoHide(distance)) return;
+            // Al llegar al borde ya no se puede volver a calcular el paso: mantiene el elegido un rato
+            if (m_GoingToCross && Time.time < m_CrossUntil && m_Agent.SetDestination(m_Crossing.takeoff)) return;
+            if (m_GoingToCross) m_NextCross = Time.time + 1.5f;
+
+            m_GoingToCross = false;
+            bool climbs = Type == ZombieType.Climber && !IsBoss, jumps = Type == ZombieType.Jumper && GameDirector.CanJump;
+            if ((climbs || jumps) && Time.time >= m_NextCross &&
+                FurniturePaths.TryCross(transform.position, Player.FloorPosition, climbs ? settings.climbMaxHeight : settings.jumpMaxHeight,
+                                        climbs ? 10f : settings.jumpMaxWidth, out m_Crossing))
+            {
+                m_GoingToCross = true;
+                m_CrossUntil = Time.time + 1f + 1.5f * Flat(m_Crossing.takeoff - transform.position).magnitude / Speed;
+                m_Agent.SetDestination(m_Crossing.takeoff);
+            }
+            else if (RoomNavMesh.TryNearest(Player.FloorPosition, 2f, out var target)) m_Agent.SetDestination(target);
+        }
+
+        /// <summary>Si el jugador lo mira desde media distancia, puede ir a agacharse detrás de un mueble.</summary>
+        bool TryGoHide(float distance)
+        {
+            if (IsBoss || Type == ZombieType.Jumper || Time.time < m_NextHide || distance < HideNearest || distance > HideFarthest) return false;
+            var eyes = Camera.main.transform;
+            if (Vector3.Angle(eyes.forward, AimPoint(0) - eyes.position) > GazeDegrees) return false;
+            m_NextHide = Time.time + 4f;
+            if (Random.value >= GameSettings.Instance.hideChance) return false;
+            if (!FurniturePaths.TryHide(transform.position, eyes.position, out m_HideSpot)) return false;
+            m_NextHide = Time.time + 10f;
+            m_GoingToHide = true;
+            m_GoingToCross = false;
+            m_Agent.SetDestination(m_HideSpot);
+            return true;
+        }
+
+        // ---------------------------------------------------------------- por encima de los muebles
+
+        void StartCrossing()
+        {
+            m_GoingToCross = false;
+            m_NextCross = Time.time + 1.5f;
+            m_Agent.enabled = false;
+            m_Crossing.takeoff = transform.position;
+            transform.rotation = Facing(m_Crossing.landing - m_Crossing.takeoff);
+            if (Type == ZombieType.Climber)
+            {
+                var up = Vector3.up * m_Crossing.height;
+                m_ClimbPath[0] = m_Crossing.takeoff + up;
+                m_ClimbPath[1] = m_Crossing.edgeIn + up;
+                m_ClimbPath[2] = m_Crossing.edgeOut + up;
+                m_ClimbPath[3] = m_Crossing.landing;
+                m_ClimbStep = 0;
+                Enter(ZombieState.Climbing);
+                return;
+            }
+            m_JumpSeconds = 0.45f + 0.16f * Vector3.Distance(m_Crossing.takeoff, m_Crossing.landing);
+            Enter(ZombieState.Jumping);
+        }
+
+        void Climb()
+        {
+            float speed = m_ClimbStep == 2 ? Speed * m_Animator.Gait : GameSettings.Instance.climbSpeed;
+            var goal = m_ClimbPath[m_ClimbStep];
+            transform.position = Vector3.MoveTowards(transform.position, goal, speed * Time.deltaTime);
+            Turn(m_Crossing.landing - m_Crossing.takeoff);
+            if ((transform.position - goal).sqrMagnitude > 0.0001f) return;
+            if (++m_ClimbStep >= m_ClimbPath.Length) StartWalking();
+        }
+
+        void Jump()
+        {
+            float before = m_StateTime - Time.deltaTime;
+            if (before <= CrouchSeconds && m_StateTime > CrouchSeconds) Sfx.Play(Sound.Jump, transform.position);
+            float t = Mathf.Clamp01((m_StateTime - CrouchSeconds) / m_JumpSeconds);
+            var position = Vector3.Lerp(m_Crossing.takeoff, m_Crossing.landing, t);
+            // Sube y baja deprisa, para pasar el borde del mueble sin meterse en él
+            float arc = 1f - Mathf.Pow(Mathf.Abs(2f * t - 1f), 3f);
+            position.y = RoomModel.FloorY + arc * (m_Crossing.height + 0.2f);
+            transform.position = position;
+            if (Progress >= 1f) StartWalking();
+        }
+
+        // ---------------------------------------------------------------- ataque y muerte
+
         void Attack()
         {
             var settings = GameSettings.Instance;
@@ -283,10 +475,28 @@ namespace AulaZero
                 StartWalking();
                 return;
             }
-            if (m_StateTime < m_NextAttack || !Player.Instance.IsAlive) return;
+            if (m_StateTime < m_NextAttack || !Player.Instance.IsAlive || !GameDirector.IsRunning) return;
             m_NextAttack = m_StateTime + settings.zombieAttackInterval;
             m_Animator.Strike();
-            Player.Instance.TakeDamage(new DamageInfo(settings.zombieDamage, Camera.main.transform.position, Flat(toPlayer).normalized));
+            Player.Instance.TakeDamage(new DamageInfo(settings.zombieDamage * (IsBoss ? settings.bossDamageFactor : 1f),
+                                                      Camera.main.transform.position, Flat(toPlayer).normalized));
+        }
+
+        void Fall()
+        {
+            if (m_Ash)
+            {
+                m_Block.SetFloat(s_Dissolve, Progress);
+                ShowBlock();
+            }
+            // Si muere en el aire o encima de un mueble, cae sobre lo que haya debajo
+            var position = transform.position;
+            if (position.y > RoomModel.FloorY + 0.01f)
+            {
+                position.y = Mathf.MoveTowards(position.y, FurniturePaths.GroundBelow(position), Time.deltaTime * 4f);
+                transform.position = position;
+            }
+            if (Progress >= 1f) Finish();
         }
 
         // ---------------------------------------------------------------- ayudas
