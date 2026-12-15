@@ -155,9 +155,7 @@ namespace SalaMesh.EditorTools
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (material == null)
             {
-                material = new Material(Load<Material>(Mruk + "Materials/Wireframe.mat"));
-                material.SetColor("_WireframeColor", new Color(0f, 0.9f, 1f, 0.9f));
-                material.SetColor("_Color", new Color(0f, 0.5f, 1f, 0.08f));
+                material = new Material(Load<Shader>("Assets/SalaMesh/MallaSutil.shader"));
                 AssetDatabase.CreateAsset(material, MaterialPath);
             }
 
@@ -189,10 +187,12 @@ namespace SalaMesh.EditorTools
             var planes = NewEffectMesh("Paredes y muebles (respaldo)",
                 Load<Material>(Mruk + "Materials/TransparentSceneAnchor.mat"),
                 ~(MRUKAnchor.SceneLabels.GLOBAL_MESH | MRUKAnchor.SceneLabels.CEILING));
+            planes.Colliders = true;
 
             var loader = new GameObject("Sala").AddComponent<RoomMeshLoader>();
             loader.globalMesh = full;
             loader.fallbackPlanes = planes;
+            loader.gameObject.AddComponent<RoomInteraction>();
 
             var light = new GameObject("Directional Light").AddComponent<Light>();
             light.type = LightType.Directional;

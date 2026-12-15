@@ -14,11 +14,15 @@ namespace SalaMesh
     {
         const float HeadsetTimeout = 20f;
         const float RetrySeconds = 5f;
+        const float PanelSeconds = 10f;
 
         [Tooltip("Dibuja la malla triangular completa de la sala (GLOBAL_MESH).")]
         public EffectMesh globalMesh;
         [Tooltip("Dibuja paredes, suelo y muebles si el escaneo no incluye la malla completa.")]
         public EffectMesh fallbackPlanes;
+
+        /// <summary>Sala cargada, o null mientras no la haya.</summary>
+        public MRUKRoom CurrentRoom { get; private set; }
 
         TextMesh m_Panel;
         bool m_Stopped;
@@ -64,7 +68,13 @@ namespace SalaMesh
                 var result = await MRUK.Instance.LoadSceneFromDevice(requestSceneCaptureIfNoDataFound: false);
                 if (m_Stopped) return;
 
-                if (result == MRUK.LoadDeviceResult.Success && ShowRoom()) return;
+                if (result == MRUK.LoadDeviceResult.Success && ShowRoom())
+                {
+                    float hide = Time.realtimeSinceStartup + PanelSeconds;
+                    while (!m_Stopped && Time.realtimeSinceStartup < hide) await Task.Yield();
+                    if (!m_Stopped) m_Panel.gameObject.SetActive(false);
+                    return;
+                }
 
                 Show(Explain(result), true);
                 float next = Time.realtimeSinceStartup + RetrySeconds;
@@ -86,7 +96,9 @@ namespace SalaMesh
             string detail = hasMesh
                 ? $"Malla: {mesh.vertexCount} vértices, {mesh.GetIndexCount(0) / 3} triángulos"
                 : "El escaneo no trae malla completa: se muestran paredes y muebles.\nVuelve a escanear el espacio en el visor.";
-            Show($"SALA DETECTADA\n{detail}\nParedes: {walls}   Elementos: {room.Anchors.Count}", !hasMesh);
+            Show($"SALA DETECTADA\n{detail}\nParedes: {walls}   Elementos: {room.Anchors.Count}\n\n" +
+                 "Apunta: qué superficie es   Gatillo: lanzar pelota   A/X: ver toda la malla", !hasMesh);
+            CurrentRoom = room;
             return true;
         }
 
@@ -120,14 +132,19 @@ namespace SalaMesh
 
         void CreatePanel()
         {
-            var go = new GameObject("Panel de estado");
-            m_Panel = go.AddComponent<TextMesh>();
-            m_Panel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            go.GetComponent<MeshRenderer>().sharedMaterial = m_Panel.font.material;
-            m_Panel.fontSize = 48;
-            m_Panel.characterSize = 0.01f;
-            m_Panel.anchor = TextAnchor.MiddleCenter;
-            m_Panel.alignment = TextAlignment.Center;
+            m_Panel = NewText("Panel de estado", 0.01f);
+        }
+
+        internal static TextMesh NewText(string name, float size)
+        {
+            var text = new GameObject(name).AddComponent<TextMesh>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
+            text.fontSize = 48;
+            text.characterSize = size;
+            text.anchor = TextAnchor.MiddleCenter;
+            text.alignment = TextAlignment.Center;
+            return text;
         }
 
         void LateUpdate()

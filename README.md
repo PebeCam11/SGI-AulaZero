@@ -10,7 +10,16 @@ Proyecto de prueba (Unity 6000.5.0f1 + Meta XR SDK 210) que muestra, **al pulsar
 ## Uso
 1. Conectar el visor por Quest Link (cable o Air Link) y entrar en Link.
 2. Abrir `Assets/SalaMesh/SalaMesh.unity` y pulsar **Play**.
-3. Ponerse el visor: la malla se ve en celeste sobre la sala real, con un panel de estado.
+3. Ponerse el visor: la malla se ve muy tenue sobre la sala real. El panel de estado se oculta a los 10 s de detectar la sala.
+
+### Comprobar que la sala se ha detectado
+| Mando (cualquiera) | Qué hace |
+|---|---|
+| Apuntar | Ilumina la malla alrededor del punto y dice qué superficie es (suelo, pared, mesa…) y a qué distancia |
+| Gatillo | Lanza una pelota que rebota en la sala real |
+| A / X | Muestra u oculta la malla completa |
+
+Para verla más o menos en reposo: `Assets/SalaMesh/MallaSala.mat`, propiedad `_BaseAlpha` (0 = invisible).
 
 Si algo falta, el panel y la consola (`[SALA]`) indican qué hacer. La app nunca muestra salas de ejemplo.
 

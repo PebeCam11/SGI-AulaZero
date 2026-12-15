@@ -534,6 +534,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1003389137}
   - component: {fileID: 1003389136}
+  - component: {fileID: 1003389138}
   m_Layer: 0
   m_Name: Sala
   m_TagString: Untagged
@@ -555,6 +556,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: SalaMesh::SalaMesh.RoomMeshLoader
   globalMesh: {fileID: 1864343347}
   fallbackPlanes: {fileID: 2003196150}
+--- !u!114 &1003389138
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1003389135}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3ca5e19e9ff1c63fc4a535bb113a4a48, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SalaMesh::SalaMesh.RoomInteraction
+  revealRadius: 0.6
+  ballSpeed: 5
+  ballDiameter: 0.1
+  maxBalls: 20
 --- !u!4 &1003389137
 Transform:
   m_ObjectHideFlags: 0
@@ -850,7 +867,7 @@ MonoBehaviour:
   SpawnOnStart: 0
   MeshMaterial: {fileID: 2100000, guid: 69e54be2e702f984683fa4816dc4b0f8, type: 2}
   BarycentricCoordinatesEnabled: 0
-  Colliders: 0
+  Colliders: 1
   CutHoles: 0
   castShadows: 0
   hideMesh: 0
