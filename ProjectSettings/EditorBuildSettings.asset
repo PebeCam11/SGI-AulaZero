@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/AulaZero/AulaZero.unity
+    guid: 6752f11f00218a44b83bf539783f5294
+  - enabled: 1
     path: Assets/SalaMesh/SalaMesh.unity
     guid: b069f4db0ceec104b86f8ef0969423f4
   - enabled: 1
