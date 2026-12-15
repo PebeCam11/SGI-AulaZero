@@ -1,0 +1,6 @@
+{
+    "name": "AulaZero",
+    "rootNamespace": "AulaZero",
+    "references": ["Oculus.VR", "meta.xr.mrutilitykit", "Unity.InputSystem"],
+    "autoReferenced": true
+}
