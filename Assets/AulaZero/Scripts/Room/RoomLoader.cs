@@ -114,8 +114,8 @@ namespace AulaZero
             RoomModel.Set(room, isTestRoom);
             (isTestRoom ? testPlanes : RoomModel.ScanMesh != null ? scanMesh : realPlanes).CreateMesh(room);
             panel.Show(RoomModel.Summary() + (isTestRoom
-                ? "\n\nTecla M: ver u ocultar la depuración"
-                : "\n\nJunta índice y pulgar un momento:\nver u ocultar la depuración"));
+                ? "\n\nClic izquierdo: disparar   Tecla M: ver la sala detectada"
+                : "\n\nApunta y junta índice y pulgar para disparar"));
             panel.HideAfter(GameSettings.Instance.panelSeconds);
         }
 

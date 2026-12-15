@@ -15,12 +15,31 @@ MonoBehaviour:
   headsetWait: 3
   roomRetry: 5
   defaultCeilingHeight: 2.6
-  showRoomDebug: 1
+  showRoomDebug: 0
   debugFillAlpha: 0.12
   debugEdgeAlpha: 0.9
   debugLabelHeight: 0.06
+  maxZombies: 3
+  firstZombieDelay: 4
+  zombieInterval: 4
+  zombieMinSpawnDistance: 2.5
+  zombieCeilingRatio: 0.55
+  zombieMinHeight: 0.9
+  zombieMaxHeight: 1.6
+  zombieHealth: 50
+  zombieSpeed: 0.6
+  zombieTurnSpeed: 180
+  zombieStopDistance: 1
+  zombieSeparation: 0.6
+  zombieRiseSeconds: 0.9
+  zombieDeathSeconds: 2.2
+  shotDamage: 25
+  aimAssistRadius: 0.12
   panelSeconds: 12
   panelDistance: 1.3
+  pinchActivate: 0.9
+  pinchRelease: 0.6
+  noHandsSeconds: 12
   testRoom: 9
   eyeHeight: 1.6
   walkSpeed: 2

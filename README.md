@@ -17,14 +17,15 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 4. Reiniciar Unity después de cambiar esos ajustes.
 
 ## Aula Zero
-**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. Se ven las dos manos y cada superficie de la sala con su color, nombre y medidas.
+**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. A los 4 s de detectar la sala empiezan a salir zombis del suelo, hasta 3 a la vez, y caminan hacia el jugador. Todavía no atacan ni rodean los muebles.
 
 **Sin gafas:** con Link cerrado, Play carga una sala de prueba a los 3 s.
 
 | Control | Qué hace |
 |---|---|
-| Mantener juntos índice y pulgar (0,6 s) | Muestra u oculta la depuración de la sala |
-| Tecla M | Lo mismo, desde el teclado |
+| Apuntar con la mano y juntar índice y pulgar | Dispara (provisional); un zombi muere con 2 aciertos |
+| Clic izquierdo | Dispara, solo sin gafas |
+| Tecla M | Muestra u oculta la sala detectada: superficies, nombres, medidas y malla |
 | WASD y botón derecho del ratón | Moverse y mirar, solo sin gafas |
 
 Los números ajustables están en `Assets/AulaZero/Resources/GameSettings.asset`. Los mensajes de la consola empiezan por `[AULA]`.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Meta.XR.MRUtilityKit;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,11 +7,13 @@ namespace AulaZero
 {
     /// <summary>
     /// Vista de depuración: cada plano y mueble con su color, nombre y medidas, y la malla de las gafas completa.
-    /// Se controla con GameSettings.showRoomDebug, la tecla M o la pinza mantenida (HandControls).
+    /// Empieza según GameSettings.showRoomDebug y se cambia con la tecla M. Oculta, la sala conserva sus colisiones.
     /// </summary>
     public class RoomDebugView : MonoBehaviour
     {
         public Material surfaceMaterial;
+        [Tooltip("Mallas de la sala real, que solo se ven con la depuración.")]
+        public EffectMesh[] realMeshes;
 
         static readonly int s_Color = Shader.PropertyToID("_Color");
         static readonly int s_FillAlpha = Shader.PropertyToID("_FillAlpha");
@@ -38,10 +41,12 @@ namespace AulaZero
         readonly List<GameObject> m_Visuals = new();
         readonly List<(TextMesh text, RoomSurface surface)> m_Labels = new();
         GameSettings m_Settings;
+        bool m_Show, m_LastSetting;
 
         void OnEnable()
         {
             m_Settings = GameSettings.Instance;
+            m_Show = m_LastSetting = m_Settings.showRoomDebug;
             m_Settings.Changed += Apply;
             RoomModel.WhenReady(Build);
         }
@@ -96,25 +101,27 @@ namespace AulaZero
         void Apply()
         {
             if (!Application.isPlaying) return;
-            bool show = m_Settings.showRoomDebug;
-            Shader.SetGlobalFloat(s_ShowMesh, show ? 1f : 0f);
+            // La tecla M no toca el asset; si el ajuste cambia en el Inspector, manda el ajuste
+            if (m_LastSetting != m_Settings.showRoomDebug) m_Show = m_LastSetting = m_Settings.showRoomDebug;
+            Shader.SetGlobalFloat(s_ShowMesh, m_Show ? 1f : 0f);
+            foreach (var mesh in realMeshes) mesh.HideMesh = !m_Show;
             Shader.SetGlobalFloat(s_FillAlpha, m_Settings.debugFillAlpha);
             Shader.SetGlobalFloat(s_EdgeAlpha, m_Settings.debugEdgeAlpha);
-            foreach (var visual in m_Visuals) visual.SetActive(show);
+            foreach (var visual in m_Visuals) visual.SetActive(m_Show);
             foreach (var (text, _) in m_Labels) WorldText.SetHeight(text, m_Settings.debugLabelHeight);
         }
 
         void Update()
         {
             if (Keyboard.current == null || !Keyboard.current.mKey.wasPressedThisFrame) return;
-            m_Settings.showRoomDebug = !m_Settings.showRoomDebug;
-            m_Settings.NotifyChanged();
+            m_Show = !m_Show;
+            Apply();
         }
 
         void LateUpdate()
         {
             var cam = Camera.main;
-            if (cam == null || !m_Settings.showRoomDebug) return;
+            if (cam == null || !m_Show) return;
             foreach (var (text, surface) in m_Labels)
             {
                 // Planos: junto al centro, hacia dentro. Muebles: encima.

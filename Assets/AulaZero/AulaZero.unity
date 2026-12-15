@@ -163,6 +163,53 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &440554527
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 440554529}
+  - component: {fileID: 440554528}
+  m_Layer: 0
+  m_Name: Disparo
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &440554528
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 440554527}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 072d2ec176767e845ac2b7542dbe29b5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.PinchShot
+  left: {fileID: 1034924778}
+  right: {fileID: 703489533}
+  trackingSpace: {fileID: 904245380}
+--- !u!4 &440554529
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 440554527}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &586687355
 GameObject:
   m_ObjectHideFlags: 0
@@ -745,6 +792,51 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cb7623a8f0b49cf4dbaa40aea4d4be64, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!1 &1060437628
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1060437630}
+  - component: {fileID: 1060437629}
+  m_Layer: 0
+  m_Name: Zombis
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1060437629
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1060437628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6177bdc6ce8090d4d8ffddfa8c2902da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AulaZero::AulaZero.ZombieSpawner
+  prefab: {fileID: 6492523850677557856, guid: 6fe3a02455d41dd4e9dce81af6ac4f7b, type: 3}
+--- !u!4 &1060437630
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1060437628}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1133546098
 GameObject:
   m_ObjectHideFlags: 0
@@ -936,6 +1028,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: AulaZero::AulaZero.RoomDebugView
   surfaceMaterial: {fileID: 2100000, guid: 2c1059f6772976a4eafe70bb0590d23e, type: 2}
+  realMeshes:
+  - {fileID: 1864343347}
+  - {fileID: 2003196150}
 --- !u!114 &1299593982
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1276,3 +1371,5 @@ SceneRoots:
   - {fileID: 1299593983}
   - {fileID: 1376259904}
   - {fileID: 2069245763}
+  - {fileID: 1060437630}
+  - {fileID: 440554529}
