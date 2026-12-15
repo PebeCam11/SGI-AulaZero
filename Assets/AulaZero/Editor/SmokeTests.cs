@@ -394,6 +394,8 @@ namespace AulaZero.EditorTests
             Check("parar vuelve al inicio", Director.Phase == GamePhase.Start);
         }
 
+        static string Flat(Zombie zombie) => $"a {Vector3.Distance(Player.FloorPosition, zombie.transform.position):0.0} m y {Vector3.Angle(Vector3.ProjectOnPlane(Head.forward, Vector3.up), Vector3.ProjectOnPlane(zombie.transform.position - Head.position, Vector3.up)):0}°";
+
         static void Kill(Zombie zombie) => zombie.TakeDamage(new DamageInfo(99999f, zombie.AimPoint(0), Vector3.forward));
 
         static IEnumerator<float> PowersArea()
@@ -435,12 +437,16 @@ namespace AulaZero.EditorTests
             HandSimulator.HoldBeam = false;
             yield return 0.6f;
             Check("sin carga suficiente no sale", near.IsAlive && far.IsAlive, $"{near.State} {near.Health}, {far.State} {far.Health}");
+            // De nuevo en fila: mientras tanto se han ido moviendo
+            Zombie.RemoveAll();
+            near = Spawn(ZombieType.Walker, Player.FloorPosition + way * Mathf.Min(1.5f, free - 1f));
+            far = Spawn(ZombieType.Walker, Player.FloorPosition + way * Mathf.Min(2.4f, free - 0.3f));
             HandSimulator.HoldBeam = true;
             yield return Settings.beamChargeSeconds + 0.4f;
             Check("juntar las manos carga", beam.Charge > 0.95f, beam.Charge);
             HandSimulator.HoldBeam = false;
             yield return 0.3f;
-            Check("el rayo atraviesa a los dos", beam.LastHits == 2 && !near.IsAlive && !far.IsAlive, $"{beam.LastHits} alcanzados");
+            Check("el rayo atraviesa a los dos", beam.LastHits == 2 && !near.IsAlive && !far.IsAlive, $"{beam.LastHits} alcanzados; libre {free:0.0} m; {Flat(near)} {near.State}; {Flat(far)} {far.State}");
 
             // Escudo
             Player.Instance.Revive();

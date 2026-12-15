@@ -121,18 +121,38 @@ namespace AulaZero
 
         static bool IsFlat(Hand hand) => hand.Pose is HandPose.Open or HandPose.Relaxed;
 
+        /// <summary>Cerca de donde se apunta, la dirección que atraviesa a más zombis; si empatan, la más centrada.</summary>
         static Vector3 Assist(Ray aim)
         {
             var best = aim.direction;
-            float bestAngle = AimDegrees;
+            float bestScore = 0f;
             foreach (var zombie in Zombie.Active)
             {
                 if (!zombie.IsAlive) continue;
-                var way = zombie.AimPoint(0) - aim.origin;
-                float angle = Vector3.Angle(aim.direction, way);
-                if (angle < bestAngle) (best, bestAngle) = (way.normalized, angle);
+                for (int i = 0; i < 3; i++)
+                {
+                    var way = (zombie.AimPoint(i) - aim.origin).normalized;
+                    float angle = Vector3.Angle(aim.direction, way);
+                    if (angle > AimDegrees) continue;
+                    float score = 1f - angle / AimDegrees;
+                    foreach (var other in Zombie.Active)
+                        if (other.IsAlive && TryHit(other, new Ray(aim.origin, way), MaxDistance, out _)) score += 1f;
+                    if (score > bestScore) (best, bestScore) = (way, score);
+                }
             }
             return best;
+        }
+
+        static bool TryHit(Zombie zombie, Ray ray, float reach, out Vector3 point)
+        {
+            point = default;
+            for (int i = 0; i < 3; i++)
+            {
+                point = zombie.AimPoint(i);
+                float along = Mathf.Clamp(Vector3.Dot(point - ray.origin, ray.direction), 0f, reach);
+                if (Vector3.Distance(ray.GetPoint(along), point) <= GameSettings.Instance.beamRadius + 0.2f) return true;
+            }
+            return false;
         }
 
         void Fire()
@@ -152,17 +172,9 @@ namespace AulaZero
             // Se miden las distancias al rayo: un SphereCast no detecta lo que ya toca al empezar
             foreach (var zombie in new List<Zombie>(Zombie.Active))
             {
-                if (!zombie.IsAlive) continue;
-                for (int i = 0; i < 3; i++)
-                {
-                    var point = zombie.AimPoint(i);
-                    float along = Mathf.Clamp(Vector3.Dot(point - ray.origin, ray.direction), 0f, reach);
-                    var nearest = ray.GetPoint(along);
-                    if (Vector3.Distance(nearest, point) > settings.beamRadius + 0.2f) continue;
-                    LastHits++;
-                    Powers.Damage(zombie, damage, point, ray.direction);
-                    break;
-                }
+                if (!zombie.IsAlive || !TryHit(zombie, ray, reach, out var point)) continue;
+                LastHits++;
+                Powers.Damage(zombie, damage, point, ray.direction);
             }
             var end = ray.GetPoint(reach);
             foreach (var line in new[] { m_Core, m_Halo })
