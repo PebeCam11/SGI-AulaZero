@@ -123,7 +123,7 @@ namespace AulaZero
             float now = Time.unscaledTime;
             m_History.Enqueue((now, m_Hovered));
             while (m_History.Count > 1 && now - m_History.Peek().time > AimDelay) m_History.Dequeue();
-            // En el simulador el clic en pistola baja el pulgar: también vale
+            // En el simulador el clic en pistola dispara: también vale
             if (hand.PinchDown || (state.simulated && hand.TriggerDown)) Press(m_History.Peek().button ?? m_Hovered);
 
             foreach (var button in m_Buttons)

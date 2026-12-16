@@ -6,7 +6,7 @@ namespace AulaZero
 {
     /// <summary>
     /// Manos de teclado para jugar en el editor sin gafas. Teclas 1 a 6: postura de la mano derecha; con Mayús, de la
-    /// izquierda. La derecha apunta al ratón y el clic izquierdo baja el pulgar (en pistola) o cierra la pinza.
+    /// izquierda. La derecha apunta al ratón y el clic izquierdo dispara (en pistola) o cierra la pinza.
     /// Mantener C junta las dos manos y al soltarla empujan (rayo); mantener G levanta el puño izquierdo (escudo);
     /// mantener U pone el puño al cielo y al soltarla se abre (definitivo); Tab mira la palma izquierda (menú).
     /// </summary>
@@ -150,7 +150,7 @@ namespace AulaZero
                 systemPinch = pinch ? 1f : 0f,
                 pinchPoint = palm + direction * 0.1f,
                 pinchDistance = pinch ? 0.01f : 0.08f,
-                thumbDistance = posture == Posture.Pistol && click ? 0.02f : 0.07f,
+                click = posture == Posture.Pistol && click,
                 hasPointer = true,
                 pointer = pointer,
             };

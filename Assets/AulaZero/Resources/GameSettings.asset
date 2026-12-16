@@ -15,7 +15,7 @@ MonoBehaviour:
   headsetWait: 3
   roomRetry: 5
   defaultCeilingHeight: 2.6
-  roomView: 2
+  roomView: 0
   meshAlphaStart: 0.9
   meshAlphaFull: 0.5
   meshAlphaSoft: 0.18
@@ -27,6 +27,9 @@ MonoBehaviour:
   firstZombieDelay: 6
   zombieInterval: 4
   zombieMinSpawnDistance: 2.5
+  farFirstRound: 1
+  farStartSeconds: 30
+  farPortalMargin: 0.5
   zombieCeilingRatio: 0.55
   zombieMinHeight: 0.9
   zombieMaxHeight: 1.6
@@ -136,8 +139,10 @@ MonoBehaviour:
   pinchReleaseDistance: 0.05
   fingerOpen: 0.68
   fingerClosed: 0.4
-  thumbDownDistance: 0.035
-  thumbUpDistance: 0.05
+  recoilDegrees: 12
+  recoilSeconds: 0.15
+  recoilResetDegrees: 6
+  recoilMaxMove: 0.12
   noHandsSeconds: 12
   showHandPose: 0
   menuPalmSeconds: 0.8

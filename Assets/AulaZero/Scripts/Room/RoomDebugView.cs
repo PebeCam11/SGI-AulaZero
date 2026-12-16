@@ -8,7 +8,7 @@ namespace AulaZero
     public enum RoomViewMode { Hidden, Soft, Full, Labels }
 
     /// <summary>
-    /// La sala que han capturado las gafas, a la vista desde que se pulsa Play: la malla completa, que aparece con una
+    /// La sala que han capturado las gafas, oculta al pulsar Play y a la vista si se pide: la malla completa, que aparece con una
     /// onda desde el jugador, y en el modo Labels también cada plano y mueble con su nombre y medidas. Si el escaneo no
     /// trae malla se ven los planos y los muebles. El modo está en GameSettings.roomView (tecla M o el menú). Oculta,
     /// la sala conserva sus colisiones.

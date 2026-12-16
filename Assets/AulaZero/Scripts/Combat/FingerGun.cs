@@ -1,10 +1,9 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace AulaZero
 {
     /// <summary>
-    /// Disparo rápido: mano en pistola y bajar el pulgar, con cualquiera de las dos. Con GameSettings.autoFire dispara
+    /// Disparo rápido: mano en pistola y golpe hacia arriba, con cualquiera de las dos. Con GameSettings.autoFire dispara
     /// solo mientras se apunta.
     /// </summary>
     public class FingerGun : MonoBehaviour
@@ -81,11 +80,8 @@ namespace AulaZero
         class Barrel
         {
             const float TraceSeconds = 0.12f;
-            // Al bajar el pulgar la mano se mueve: se dispara hacia donde apuntaba un momento antes
-            const float AimDelay = 0.1f;
 
             readonly LineRenderer m_Aim, m_Trace;
-            readonly Queue<(float time, Ray ray)> m_History = new();
             float m_TraceLeft, m_NextShot;
 
             public Barrel(Transform parent, Material material)
@@ -113,18 +109,16 @@ namespace AulaZero
                 if (aiming)
                 {
                     var ray = new Ray(hand.State.indexTip, hand.State.indexDirection);
-                    m_History.Enqueue((Time.time, ray));
-                    while (m_History.Count > 1 && Time.time - m_History.Peek().time > AimDelay) m_History.Dequeue();
                     m_Aim.SetPosition(0, ray.origin);
                     m_Aim.SetPosition(1, ray.GetPoint(3f));
                     m_Aim.startColor = Tint(0.6f);
                     if ((hand.TriggerDown || settings.autoFire) && Time.time >= m_NextShot)
                     {
                         m_NextShot = Time.time + (settings.autoFire ? settings.autoFireInterval : settings.shotInterval);
-                        Fire(ray.origin, m_History.Peek().ray);
+                        // El golpe levanta el dedo: se dispara hacia donde apuntaba antes de darlo
+                        Fire(ray.origin, hand.TriggerDown ? hand.ShotRay : ray);
                     }
                 }
-                else m_History.Clear();
 
                 m_Trace.enabled = m_TraceLeft > 0f;
                 m_Trace.startColor = m_Trace.endColor = Tint(Mathf.Clamp01(m_TraceLeft / TraceSeconds));

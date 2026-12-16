@@ -41,7 +41,7 @@ namespace AulaZero
 
         [Header("Sala · malla a la vista")]
         [Tooltip("Cómo se ve la malla capturada por las gafas al pulsar Play. Se cambia con la tecla M o desde el menú.")]
-        public RoomViewMode roomView = RoomViewMode.Full;
+        public RoomViewMode roomView = RoomViewMode.Hidden;
         [Tooltip("Visibilidad de las líneas en la pantalla de inicio.")]
         [Range(0f, 1f)] public float meshAlphaStart = 0.9f;
         [Tooltip("Visibilidad durante la partida, en el modo completo.")]
@@ -66,6 +66,12 @@ namespace AulaZero
         [Range(0.5f, 30f)] public float zombieInterval = 4f;
         [Tooltip("Distancia mínima (m) al jugador al aparecer, si la sala lo permite.")]
         [Range(1f, 6f)] public float zombieMinSpawnDistance = 2.5f;
+        [Tooltip("En la primera oleada, y al empezar el modo libre, salen solo por los portales más lejanos.")]
+        public bool farFirstRound = true;
+        [Tooltip("Segundos que dura ese comienzo en el modo libre.")]
+        [Range(0f, 120f)] public float farStartSeconds = 30f;
+        [Tooltip("Un portal vale como lejano si está como mucho estos metros más cerca que el más lejano.")]
+        [Range(0f, 3f)] public float farPortalMargin = 0.5f;
 
         [Header("Zombis · cuerpo")]
         [Tooltip("Altura del zombi respecto a la del techo.")]
@@ -184,9 +190,9 @@ namespace AulaZero
         [Range(1f, 200f)] public float shotDamage = 25f;
         [Tooltip("Grados alrededor de la línea de tiro en los que también se acierta.")]
         [Range(0f, 20f)] public float aimAssistDegrees = 8f;
-        [Tooltip("Segundos mínimos entre disparos con el pulgar.")]
+        [Tooltip("Segundos mínimos entre disparos con el gesto.")]
         [Range(0.05f, 2f)] public float shotInterval = 0.2f;
-        [Tooltip("Dispara solo mientras se apunta, sin bajar el pulgar.")]
+        [Tooltip("Dispara solo mientras se apunta, sin hacer el gesto.")]
         public bool autoFire;
         [Range(0.1f, 2f)] public float autoFireInterval = 0.4f;
 
@@ -258,10 +264,14 @@ namespace AulaZero
         [Range(0.5f, 1f)] public float fingerOpen = 0.68f;
         [Tooltip("Un dedo está cerrado por debajo de este valor.")]
         [Range(0f, 0.5f)] public float fingerClosed = 0.4f;
-        [Tooltip("Distancia (m) del pulgar al índice a la que dispara la pistola.")]
-        [Range(0.01f, 0.1f)] public float thumbDownDistance = 0.035f;
-        [Tooltip("Distancia a la que el pulgar vuelve a estar listo.")]
-        [Range(0.01f, 0.1f)] public float thumbUpDistance = 0.05f;
+        [Tooltip("Grados que tiene que subir de golpe el índice para disparar. Menos, más sensible.")]
+        [Range(4f, 45f)] public float recoilDegrees = 12f;
+        [Tooltip("Segundos en los que tiene que subirlos.")]
+        [Range(0.05f, 0.5f)] public float recoilSeconds = 0.15f;
+        [Tooltip("Grados que hay que bajar la mano para poder disparar otra vez.")]
+        [Range(1f, 30f)] public float recoilResetDegrees = 6f;
+        [Tooltip("Si la palma se mueve más (m) durante el golpe, es que se levanta el brazo y no dispara.")]
+        [Range(0.02f, 0.5f)] public float recoilMaxMove = 0.12f;
         [Tooltip("Segundos sin ver ninguna mano antes de avisar.")]
         [Range(2f, 60f)] public float noHandsSeconds = 12f;
 

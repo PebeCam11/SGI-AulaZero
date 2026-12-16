@@ -122,7 +122,7 @@ namespace AulaZero
             {
                 PowerColor.Red => "Roja", PowerColor.Purple => "Morada", PowerColor.Green => "Verde", PowerColor.Gold => "Dorada", _ => "Azul"
             }, () => settings.powerColor = (PowerColor)(((int)settings.powerColor + 1) % 5));
-            Choice("Disparo", () => settings.autoFire ? "Automático" : "Con el pulgar", () => settings.autoFire = !settings.autoFire);
+            Choice("Disparo", () => settings.autoFire ? "Automático" : "Con el gesto", () => settings.autoFire = !settings.autoFire);
             Number("Ayuda al apuntar (°)", () => settings.aimAssistDegrees, v => settings.aimAssistDegrees = v, 2f, 0f, 20f, "0");
             Number("Daño del disparo", () => settings.shotDamage, v => settings.shotDamage = v, 5f, 5f, 200f, "0");
             Number("Carga del rayo (s)", () => settings.beamChargeSeconds, v => settings.beamChargeSeconds = v, 0.2f, 0.4f, 4f, "0.0");

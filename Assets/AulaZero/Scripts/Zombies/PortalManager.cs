@@ -71,8 +71,26 @@ namespace AulaZero
             TryAdd(kind, position, surface.Normal, new Vector2(surface.Size.x, surface.Center.y + surface.Size.y * 0.5f - bottom));
         }
 
-        /// <summary>Portales en las paredes, repartidos, hasta llegar a los que pide GameSettings.</summary>
-        void AddAutomatic()
+        /// <summary>Al empezar la partida, reparte de nuevo los automáticos con uno lo más lejos posible del jugador.</summary>
+        public void Prepare()
+        {
+            if (!RoomNavMesh.IsReady || HasPlaced) return;
+            Remove(p => p.Kind == PortalKind.Wall);
+            if (GameSettings.Instance.farFirstRound) AddFarthest();
+            AddAutomatic();
+        }
+
+        static float Away(Vector3 point) => Flat(point - Player.FloorPosition).magnitude;
+
+        /// <summary>Uno en la pared más lejana, si ninguna puerta ni ventana está ya así de lejos.</summary>
+        void AddFarthest()
+        {
+            float enough = m_Portals.Count > 0 ? m_Portals.Max(p => Away(p.Exit)) + GameSettings.Instance.farPortalMargin : 0f;
+            foreach (var (position, normal) in WallSpots().OrderByDescending(s => Away(s.position + s.normal * ExitDistance)))
+                if (Away(position + normal * ExitDistance) <= enough || TryAdd(PortalKind.Wall, position, normal, WallSize)) return;
+        }
+
+        static List<(Vector3 position, Vector3 normal)> WallSpots()
         {
             var spots = new List<(Vector3 position, Vector3 normal)>();
             foreach (var wall in RoomModel.Of(SurfaceType.Wall))
@@ -85,6 +103,13 @@ namespace AulaZero
                     spots.Add((new Vector3(point.x, RoomModel.FloorY, point.z), wall.Normal));
                 }
             }
+            return spots;
+        }
+
+        /// <summary>Portales en las paredes, repartidos, hasta llegar a los que pide GameSettings.</summary>
+        void AddAutomatic()
+        {
+            var spots = WallSpots();
             for (int i = spots.Count; i > 0 && m_Portals.Count < GameSettings.Instance.autoPortals; i--)
             {
                 int pick = Random.Range(0, i);
@@ -124,12 +149,20 @@ namespace AulaZero
 
         // ---------------------------------------------------------------- uso
 
-        /// <summary>Elige un portal libre, sin repetir el último si hay otro.</summary>
+        /// <summary>
+        /// Elige un portal libre, sin repetir el último si hay otro. En la primera ronda, solo entre los más lejanos:
+        /// si están ocupados, se espera.
+        /// </summary>
         public bool TryPick(out Portal portal)
         {
             portal = null;
             if (!AreOpen) return false;
             var free = m_Portals.FindAll(p => !p.IsBusy);
+            if (GameDirector.IsFirstRound && m_Portals.Count > 0)
+            {
+                float far = m_Portals.Max(p => Away(p.Exit)) - GameSettings.Instance.farPortalMargin;
+                free.RemoveAll(p => Away(p.Exit) < far);
+            }
             if (free.Count > 1) free.Remove(m_Last);
             portal = free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
             if (portal != null) m_Last = portal;

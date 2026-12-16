@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
 using Bone = OVRSkeleton.BoneId;
@@ -15,7 +16,8 @@ namespace AulaZero
         public Vector3 indexTip, indexDirection;
         public float index, middle, ring, little;       // 0 dedo cerrado, 1 estirado
         public float systemPinch;                       // fuerza de la pinza según las gafas, o −1 si no hay dato
-        public float pinchDistance, thumbDistance;      // del pulgar a la punta y al lateral del índice (m)
+        public bool click;                              // disparo de la mano de teclado
+        public float pinchDistance;                     // entre las puntas del pulgar y el índice (m)
         public Vector3 pinchPoint;                      // entre las puntas del pulgar y el índice
         public bool hasPointer;
         public Ray pointer;                             // rayo de apuntado de las gafas
@@ -40,7 +42,9 @@ namespace AulaZero
         HandState m_State;
         HandPose m_Candidate;
         float m_CandidateTime;
-        bool m_ThumbDown;
+        readonly List<(float time, float elevation, Vector3 palm, Ray ray)> m_Aim = new();
+        float m_Clock, m_Peak;
+        bool m_Recoiled, m_WasClick;
 
         public static Hand Left { get; private set; }
         public static Hand Right { get; private set; }
@@ -58,8 +62,12 @@ namespace AulaZero
         public float Face { get; private set; }
         /// <summary>Velocidad de la palma (m/s), suavizada.</summary>
         public Vector3 Velocity { get; private set; }
-        /// <summary>El pulgar ha bajado en este fotograma con la mano en pistola.</summary>
+        /// <summary>La pistola acaba de dar el golpe hacia arriba, como con el retroceso de un disparo.</summary>
         public bool TriggerDown { get; private set; }
+        /// <summary>Hacia dónde apuntaba la pistola justo antes del golpe.</summary>
+        public Ray ShotRay { get; private set; }
+        /// <summary>Grados que ha subido el índice en el último instante.</summary>
+        public float Recoil { get; private set; }
 
         void OnEnable()
         {
@@ -104,7 +112,6 @@ namespace AulaZero
                 systemPinch = source.IsDataValid ? source.GetFingerPinchStrength(OVRHand.HandFinger.Index) : -1f,
                 pinchPoint = (thumb + tip) * 0.5f,
                 pinchDistance = Vector3.Distance(thumb, tip),
-                thumbDistance = Vector3.Distance(thumb, (knuckle + At(Bone.XRHand_IndexIntermediate)) * 0.5f),
                 hasPointer = source.IsPointerPoseValid,
                 pointer = new Ray(trackingSpace.TransformPoint(pose.localPosition),
                                   trackingSpace.TransformDirection(pose.localRotation * Vector3.forward)),
@@ -121,7 +128,7 @@ namespace AulaZero
                 Velocity = Vector3.Lerp(Velocity, (state.palm - m_State.palm) / deltaTime, 1f - Mathf.Exp(-25f * deltaTime));
             m_State = state;
             var settings = GameSettings.Instance;
-            bool wasPinching = Pinching, wasDown = m_ThumbDown;
+            bool wasPinching = Pinching;
             Pinching = state.tracked && IsPinch(state, wasPinching, settings);
 
             var pose = Classify(state);
@@ -138,8 +145,48 @@ namespace AulaZero
             PalmToFace = flat && Face > PalmDot && !PalmUp;
             PinchDown = Pinching && !wasPinching;
 
-            m_ThumbDown = state.tracked && state.thumbDistance < (wasDown ? settings.thumbUpDistance : settings.thumbDownDistance);
-            TriggerDown = m_ThumbDown && !wasDown && Pose == HandPose.Pistol;
+            TriggerDown = UpdateTrigger(state, deltaTime, settings);
+        }
+
+        /// <summary>
+        /// Gatillo: con la mano en pistola, un golpe rápido del índice hacia arriba. Cuenta el giro, no el
+        /// desplazamiento, para que levantar el brazo no dispare. Se rearma al volver a bajar la mano.
+        /// </summary>
+        bool UpdateTrigger(in HandState state, float deltaTime, GameSettings settings)
+        {
+            m_Clock += deltaTime;
+            bool clicked = state.click && !m_WasClick;
+            m_WasClick = state.click;
+            var ray = new Ray(state.indexTip, state.indexDirection);
+            if (Pose != HandPose.Pistol || state.simulated)
+            {
+                m_Aim.Clear();
+                m_Recoiled = false;
+                Recoil = 0f;
+                ShotRay = ray;
+                return clicked && Pose == HandPose.Pistol;
+            }
+
+            float elevation = Mathf.Asin(Mathf.Clamp(state.indexDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
+            m_Aim.RemoveAll(sample => m_Clock - sample.time > settings.recoilSeconds);
+            m_Aim.Add((m_Clock, elevation, state.palm, ray));
+            var lowest = m_Aim[0];
+            foreach (var sample in m_Aim) if (sample.elevation < lowest.elevation) lowest = sample;
+            Recoil = elevation - lowest.elevation;
+
+            if (m_Recoiled)
+            {
+                m_Peak = Mathf.Max(m_Peak, elevation);
+                if (m_Peak - elevation < settings.recoilResetDegrees) return false;
+                m_Recoiled = false;
+                m_Aim.Clear();
+                return false;
+            }
+            if (Recoil < settings.recoilDegrees || Vector3.Distance(state.palm, lowest.palm) > settings.recoilMaxMove) return false;
+            m_Recoiled = true;
+            m_Peak = elevation;
+            ShotRay = lowest.ray;
+            return true;
         }
 
         static bool IsPinch(in HandState state, bool was, GameSettings settings) => state.systemPinch >= 0f

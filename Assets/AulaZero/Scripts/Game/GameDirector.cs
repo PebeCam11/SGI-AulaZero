@@ -22,7 +22,7 @@ namespace AulaZero
         static GameDirector s_Instance;
 
         UiPanel m_Start, m_Results;
-        float m_NextSpawn, m_PhaseEnd, m_ComboUntil, m_RespawnAt, m_LookAway;
+        float m_FreeStart, m_NextSpawn, m_PhaseEnd, m_ComboUntil, m_RespawnAt, m_LookAway;
         bool m_BossPending;
         string m_ResultText = "";
 
@@ -32,6 +32,11 @@ namespace AulaZero
         public static float HealthFactor => s_Instance == null ? 1f : 1f + (s_Instance.Level - 1) * GameSettings.Instance.healthPerLevel;
         /// <summary>Los saltadores ya saltan los muebles.</summary>
         public static bool CanJump => s_Instance == null || s_Instance.Mode == GameMode.Free || s_Instance.Wave >= GameSettings.Instance.jumpFromWave;
+
+        /// <summary>Comienzo suave: los zombis salen solo por los portales más lejanos.</summary>
+        public static bool IsFirstRound => IsRunning && GameSettings.Instance.farFirstRound &&
+            (s_Instance.Mode == GameMode.Waves ? s_Instance.Wave == 1
+                                               : Time.time - s_Instance.m_FreeStart < GameSettings.Instance.farStartSeconds);
 
         public GamePhase Phase { get; private set; }
         public GameMode Mode => GameSettings.Instance.gameMode;
@@ -83,7 +88,7 @@ namespace AulaZero
                 m_Start.AddText(root, "AULA ZERO: INVASIÓN", new Vector2(0f, 0.33f), TextAnchor.MiddleCenter, 0.06f);
                 m_Start.AddValue(root, RoomModel.Summary, new Vector2(0f, 0.18f), TextAnchor.MiddleCenter, 0.03f).color = new Color(0.6f, 1f, 0.85f);
                 m_Start.AddText(root, XRReady
-                    ? "Pistola con la mano y baja el pulgar: disparar · Junta las manos y empuja: rayo\n" +
+                    ? "Pistola con la mano y golpe hacia arriba: disparar · Junta las manos y empuja: rayo\n" +
                       "Puño izquierdo delante: escudo · Puño al cielo y ábrelo: definitivo\nMírate la palma izquierda: menú"
                     : "Clic: disparar · C: rayo · G: escudo · U: definitivo\nTab: menú · M: malla · WASD y botón derecho: moverse",
                     new Vector2(0f, 0.01f), TextAnchor.MiddleCenter, 0.024f);
@@ -158,6 +163,7 @@ namespace AulaZero
             Player.Instance.Revive();
             Ultimate.Instance.Empty();
             blood.Clear();
+            portals.Prepare();
             portals.SetOpen(true);
             if (mode == GameMode.Waves)
             {
@@ -165,6 +171,7 @@ namespace AulaZero
                 return;
             }
             Phase = GamePhase.Playing;
+            m_FreeStart = Time.time;
             m_NextSpawn = Time.time + GameSettings.Instance.firstZombieDelay;
             hud.Announce("MODO LIBRE", 2f);
             Sfx.PlayUi(Sound.Horn, 0.8f);

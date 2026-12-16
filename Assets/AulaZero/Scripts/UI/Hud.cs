@@ -123,7 +123,7 @@ namespace AulaZero
                 var state = hand.State;
                 m_Poses[i].text = $"{hand.Pose}{(hand.PalmToFace ? " · a la cara" : hand.PalmUp ? " · al cielo" : "")}\n" +
                                   $"dedos {state.index:0.0} {state.middle:0.0} {state.ring:0.0} {state.little:0.0}\n" +
-                                  $"pulgar {state.thumbDistance * 100f:0.0} cm · pinza {state.systemPinch:0.0}";
+                                  $"golpe {hand.Recoil:0}° · pinza {state.systemPinch:0.0}";
                 m_Poses[i].transform.position = state.wrist + Vector3.down * 0.07f;
                 WorldText.Face(m_Poses[i].transform, head.position);
             }

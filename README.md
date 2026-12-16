@@ -17,13 +17,13 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 4. Reiniciar Unity después de cambiar esos ajustes.
 
 ## Aula Zero
-**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. En cuanto llega la sala, **la malla del aula que capturó el visor se dibuja sobre la sala real** y aparece el panel de inicio con sus medidas. Apuntar con la mano derecha a *Modo libre* u *Oleadas* y pellizcar. Durante la partida la malla se sigue viendo, más suave; se cambia en el menú › Depurar › Malla del aula.
+**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. En cuanto llega la sala aparece el panel de inicio con sus medidas. Apuntar con la mano derecha a *Modo libre* u *Oleadas* y pellizcar. La malla que capturó el visor **no se dibuja**, pero sigue funcionando: tapa a los zombis y recibe los disparos. Para verla: menú › Depurar › Malla del aula.
 
 **Sin gafas:** con Link cerrado, Play carga a los 3 s un aula escaneada de ejemplo, con su malla, y manos manejadas por teclado.
 
 | Gesto | Qué hace | Sin gafas |
 |---|---|---|
-| Mano en pistola y bajar el pulgar (cualquier mano) | Disparo; un caminante muere con 2 aciertos | Clic izquierdo |
+| Mano en pistola y **golpe rápido hacia arriba**, como el retroceso (cualquier mano) | Disparo hacia donde se apuntaba antes del golpe. Para repetir, bajar la mano; un caminante muere con 2 aciertos | Clic izquierdo |
 | Juntar las dos manos abiertas, palmas hacia delante, y empujar | Rayo cargado: atraviesa a varios zombis | Mantener C y soltar |
 | Puño izquierdo levantado delante, sin la palma al cielo | Escudo: para los golpes de frente; la derecha sigue libre | Mantener G |
 | Con la barra llena, puño con la palma al cielo y abrir la mano | Ataque definitivo: explosión que limpia la sala | Mantener U y soltar |
@@ -31,9 +31,9 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 | Apuntar a una pared y mantener la pinza, 0,7 s | Pone un portal; sobre uno ya puesto, lo quita | Tecla 4, apuntar y mantener el clic |
 | Palma abierta al cielo, 1 s | Cierra o abre todos los portales | Tecla 6 |
 
-Más teclas sin gafas: WASD y botón derecho del ratón para moverse y mirar; Intro pulsa el primer botón del panel; M cambia la malla (completa, con nombres, oculta, suave); 1 a 6, posturas de la mano derecha (con Mayús, de la izquierda).
+Más teclas sin gafas: WASD y botón derecho del ratón para moverse y mirar; Intro pulsa el primer botón del panel; M cambia la malla (oculta, suave, completa, con nombres); 1 a 6, posturas de la mano derecha (con Mayús, de la izquierda).
 
-**Partida.** *Libre*: zombis sin fin y, al caer, se reaparece. *Oleadas*: 30 s cada una, con descanso, cada vez más difíciles; cada 3 llega el jefe final (×10 de vida, 1000 puntos) y desde la 4 los saltadores saltan los muebles. Los puntos suben con el combo y se guarda el récord.
+**Partida.** *Libre*: zombis sin fin y, al caer, se reaparece. *Oleadas*: 30 s cada una, con descanso, cada vez más difíciles; cada 3 llega el jefe final (×10 de vida, 1000 puntos) y desde la 4 los saltadores saltan los muebles. En la primera oleada, y en los primeros 30 s del modo libre, los zombis salen solo por los portales más lejanos. Los puntos suben con el combo y se guarda el récord.
 
 **Zombis:** caminante (verde, rodea los muebles), trepador (naranja, se sube), saltador (rojo, los salta) y reptante (violeta, a ras de suelo). A veces se esconden detrás de un mueble. Si algo real los tapa se ve su silueta, y de cerca se transparentan.
 
@@ -49,6 +49,9 @@ En modo batch, con el proyecto cerrado en Unity:
 Unity.exe -batchmode -projectPath . -executeMethod AulaZero.EditorTests.SmokeTests.RunAll -logFile pruebas.log
 ```
 El resultado está en la línea `[PRUEBA] N bien, M mal` de `pruebas.log`.
+
+### Ajustar el disparo
+En `GameSettings`, apartado *Manos*: si cuesta disparar, bajar **Recoil Degrees** (12); si se dispara solo al apuntar, subirlo. Con *Show Hand Pose* (menú › Depurar) se ven junto a la mano los grados de cada golpe. En menú › Poderes › Disparo se puede poner automático.
 
 ## SalaMesh
 1. Conectar el visor por Quest Link (cable o Air Link) y entrar en Link.

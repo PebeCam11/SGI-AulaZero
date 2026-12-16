@@ -235,7 +235,13 @@ namespace AulaZero.EditorTests
             Check("la sala trae malla", scanned || Settings.testScan < 0, scanned ? $"{RoomModel.ScanMesh.GetIndexCount(0) / 3} triángulos" : "sin malla");
             var wait = Real(1.5f);
             while (wait.MoveNext()) yield return 0f;
-            Check("la malla se ve al pulsar Play", view.IsVisible && view.MeshAlpha > 0.8f, $"visibilidad {view.MeshAlpha:0.00}");
+            Check("la malla no se ve al pulsar Play", !view.IsVisible && view.MeshAlpha == 0f &&
+                view.scanMesh.EffectMeshObjects.Values.All(m => !m.effectMeshGO.GetComponent<MeshRenderer>().enabled));
+            Settings.roomView = RoomViewMode.Full;
+            Settings.NotifyChanged();
+            wait = Real(1.2f);
+            while (wait.MoveNext()) yield return 0f;
+            Check("se puede mostrar", view.IsVisible && view.MeshAlpha > 0.8f, $"visibilidad {view.MeshAlpha:0.00}");
             if (scanned)
             {
                 var mesh = view.scanMesh.EffectMeshObjects.Values.First().effectMeshGO.GetComponent<MeshRenderer>();
@@ -286,6 +292,45 @@ namespace AulaZero.EditorTests
             wait = Real(0.2f);
             while (wait.MoveNext()) yield return 0f;
             Check("puño al cielo", Hand.Right.Pose == HandPose.Fist && Hand.Right.Up > 0.9f);
+
+            // Gesto de disparo con una mano como la de las gafas, que las pruebas mueven a mano
+            var holder = new GameObject("Mano de prueba");
+            holder.SetActive(false);
+            var hand = holder.AddComponent<Hand>();
+            float degrees = 0f;
+            var palm = Head.position + Head.forward * 0.4f;
+            Ray aimed = default;
+            int Move(float to, float seconds, Vector3 palmTo)
+            {
+                int shots = 0, steps = Mathf.Max(1, Mathf.RoundToInt(seconds * 72f));
+                (float from, var palmFrom) = (degrees, palm);
+                for (int i = 1; i <= steps; i++)
+                {
+                    degrees = Mathf.Lerp(from, to, (float)i / steps);
+                    palm = Vector3.Lerp(palmFrom, palmTo, (float)i / steps);
+                    var direction = Quaternion.Euler(-degrees, 0f, 0f) * Vector3.forward;
+                    hand.Process(new HandState
+                    {
+                        tracked = true, palm = palm, palmNormal = Vector3.left, index = 1f, indexDirection = direction,
+                        indexTip = palm + direction * 0.12f, systemPinch = 0f, pinchDistance = 0.08f,
+                    }, 1f / 72f);
+                    if (!hand.TriggerDown) continue;
+                    shots++;
+                    aimed = hand.ShotRay;
+                }
+                return shots;
+            }
+            Check("apuntar quieto no dispara", Move(0f, 0.5f, palm) == 0);
+            Check("subir la puntería despacio no dispara", Move(25f, 0.8f, palm) == 0);
+            Move(0f, 0.5f, palm);
+            Check("el golpe hacia arriba dispara una vez", Move(25f, 0.12f, palm + Vector3.up * 0.03f) == 1);
+            Check("hacia donde se apuntaba", Vector3.Angle(aimed.direction, Vector3.forward) < 3f, $"{Vector3.Angle(aimed.direction, Vector3.forward):0.0}°");
+            Check("con la mano arriba no repite", Move(25f, 0.5f, palm) == 0);
+            Check("bajarla no dispara", Move(0f, 0.15f, palm) == 0);
+            Check("y el siguiente golpe sí", Move(25f, 0.12f, palm) == 1);
+            Move(0f, 0.3f, palm);
+            Check("levantar el brazo no dispara", Move(40f, 0.25f, palm + Vector3.up * 0.45f) == 0);
+            Object.Destroy(holder);
         }
 
         static IEnumerator<float> Game()
@@ -314,7 +359,16 @@ namespace AulaZero.EditorTests
             HandSimulator.AimAt = null;
 
             var hud = Object.FindAnyObjectByType<Hud>();
-            int arrows = 0, seen = 0;
+            int arrows = 0, seen = 0, opened = 0, near = 0;
+            float Away(Portal p) => Vector3.Distance(Player.FloorPosition, p.Exit);
+            float farthest = Portals.Portals.Max(Away), nearest = Portals.Portals.Min(Away), closest = float.MaxValue;
+            Action<Portal> listen = p =>
+            {
+                opened++;
+                closest = Mathf.Min(closest, Away(p));
+                if (Away(p) < Portals.Portals.Max(Away) - Settings.farPortalMargin) near++;
+            };
+            Portal.PortalOpening += listen;
             float end = Time.time + 60f;
             while (Director.Phase == GamePhase.Playing && Time.time < end)
             {
@@ -326,13 +380,15 @@ namespace AulaZero.EditorTests
                 Look(Head.position + Quaternion.Euler(0f, Time.time * 40f, 0f) * Vector3.forward);
                 yield return 0f;
             }
+            Portal.PortalOpening -= listen;
+            Check("en la primera oleada salen lejos", opened > 1 && near == 0, $"{opened} zombis desde {closest:0.0} m; portales entre {nearest:0.0} y {farthest:0.0} m");
             Check("marcador a la vista", hud.IsVisible && hud.Title != "", hud.Title.Replace("\n", " "));
             Check("flechas hacia los portales", arrows > 0, arrows);
             Check("puntos con combo", Director.Score > Director.Kills * Settings.killPoints, $"{Director.Kills} zombis, {Director.Score} puntos");
             Check("descanso tras la oleada", Director.Phase == GamePhase.Rest, Director.Phase);
             var until = Until(() => Director.Wave == 2, 5f);
             while (until.MoveNext()) yield return 0f;
-            Check("siguiente oleada, más difícil", Director.Wave == 2 && GameDirector.SpeedFactor > 1f && GameDirector.HealthFactor > 1f);
+            Check("siguiente oleada, más difícil", Director.Wave == 2 && !GameDirector.IsFirstRound && GameDirector.SpeedFactor > 1f && GameDirector.HealthFactor > 1f);
 
             until = Until(() => Zombie.Active.Any(z => z.IsBoss && z.State == ZombieState.Walking), 15f);
             while (until.MoveNext()) yield return 0f;
