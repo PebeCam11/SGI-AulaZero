@@ -91,6 +91,7 @@ namespace AulaZero
             // Con las manos de verdad a la vista no se dibujan las virtuales
             for (int i = 0; i < hands.Length; i++)
             {
+                if (hands[i] == null) continue;   // al salir de Play ya puede no existir
                 var material = mode == OcclusionMode.RoomAndHands ? handMaterial : m_HandMaterials[i];
                 hands[i].GetComponent<SkinnedMeshRenderer>().sharedMaterial = material;
                 hands[i].SetMaterial(material);   // si no, repondría el suyo
