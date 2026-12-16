@@ -4,25 +4,28 @@ using UnityEngine;
 namespace AulaZero
 {
     /// <summary>
-    /// El jugador: vida que se recupera sola, viñeta roja al recibir daño, muerte y reaparición. Su posición es la de la
+    /// El jugador: vida que se recupera sola, borde rojo del lado del que viene cada golpe, muerte y reaparición. Su posición es la de la
     /// cabeza. Junto a la muñeca izquierda se ven la vida, el escudo y la carga del ataque definitivo.
     /// </summary>
     public class Player : MonoBehaviour, IDamageable
     {
         public Material vignetteMaterial;
 
-        static readonly int s_Strength = Shader.PropertyToID("_Strength");
+        static readonly int s_Strength = Shader.PropertyToID("_Strength"), s_Hit = Shader.PropertyToID("_Hit");
 
         Transform m_Wrist;
         Gauge m_HealthBar, m_ShieldBar, m_UltimateBar;
         Material m_Vignette;
         float m_Hurt, m_LastDamage;
+        Vector3 m_HurtFrom = Vector3.forward;   // hacia quien ha dado el último golpe
 
         public static Player Instance { get; private set; }
         /// <summary>Se puede disparar: hay partida, sin pausa y con vida.</summary>
         public static bool IsPlaying => Instance != null && Instance.IsAlive && GameDirector.IsRunning && Time.timeScale > 0f;
 
         public event Action Died;
+        /// <summary>Un golpe ha quitado vida. DamageInfo.direction va de quien lo da al jugador.</summary>
+        public event Action<DamageInfo> Hurt;
 
         public float Health { get; private set; }
         public bool IsAlive => Health > 0f;
@@ -72,11 +75,19 @@ namespace AulaZero
         {
             if (!IsAlive || info.amount <= 0f || Shield.Instance.TryBlock(info.direction)) return;
             Health = Mathf.Max(0f, Health - info.amount);
-            m_Hurt = 0.8f;
+            m_Hurt = 1f;
             m_LastDamage = Time.time;
-            Sfx.PlayUi(IsAlive ? Sound.Hurt : Sound.Death);
+            m_HurtFrom = -info.direction;
+            // Se oye del lado del que viene
+            if (IsAlive) Sfx.Play(Sound.Hurt, Camera.main.transform.position + m_HurtFrom * 0.7f);
+            else Sfx.PlayUi(Sound.Death);
+            Hurt?.Invoke(info);
             if (!IsAlive) Died?.Invoke();
         }
+
+        /// <summary>Grados hacia la derecha desde la mirada hasta una dirección: 0 delante, ±180 detrás.</summary>
+        public static float SideOf(Vector3 direction) => Vector3.SignedAngle(
+            Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up), Vector3.ProjectOnPlane(direction, Vector3.up), Vector3.up);
 
         /// <summary>Vida completa.</summary>
         public void Revive()
@@ -92,10 +103,13 @@ namespace AulaZero
             if (IsAlive && Time.time - m_LastDamage > settings.regenDelay)
                 Health = Mathf.Min(settings.playerHealth, Health + settings.regenPerSecond * Time.deltaTime);
 
-            m_Hurt = Mathf.MoveTowards(m_Hurt, 0f, Time.deltaTime * 1.5f);
+            m_Hurt = Mathf.MoveTowards(m_Hurt, 0f, Time.deltaTime * 1.1f);
             // Con poca vida queda un borde rojo que late
             float low = Mathf.InverseLerp(0.4f, 0f, HealthShare) * (0.45f + 0.15f * Mathf.Sin(Time.time * 6f));
-            m_Vignette.SetFloat(s_Strength, IsAlive ? Mathf.Max(m_Hurt, low) : GameDirector.IsRunning ? 1.4f : 0.5f);
+            // El golpe solo enciende el borde de su lado: arriba, delante; abajo, detrás
+            float side = SideOf(m_HurtFrom) * Mathf.Deg2Rad;
+            m_Vignette.SetVector(s_Hit, new Vector4(Mathf.Sin(side), Mathf.Cos(side), IsAlive ? m_Hurt : 0f));
+            m_Vignette.SetFloat(s_Strength, IsAlive ? low : GameDirector.IsRunning ? 1.4f : 0.5f);
         }
 
         void LateUpdate()

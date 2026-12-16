@@ -88,6 +88,15 @@ namespace AulaZero
         }
 
         /// <summary>Resumen de lo detectado, para el panel y la consola.</summary>
+        /// <summary>En una línea, para la pantalla de inicio.</summary>
+        public static string ShortSummary()
+        {
+            if (!IsReady) return "Sin sala";
+            var floor = Floor;
+            string size = floor != null ? $"  ·  {Mathf.Max(floor.Size.x, floor.Size.y):0.0} × {Mathf.Min(floor.Size.x, floor.Size.y):0.0} m" : "";
+            return $"{(IsTestRoom ? "Sala de prueba" : "Aula detectada")}{size}  ·  {Furniture.Count()} muebles";
+        }
+
         public static string Summary()
         {
             if (!IsReady) return "Sin sala";

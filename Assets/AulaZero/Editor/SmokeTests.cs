@@ -678,7 +678,7 @@ namespace AulaZero.EditorTests
 
             // Solo los tipos activos
             for (int i = 0; i < 4; i++) Settings.zombieTypes[i].active = i == (int)ZombieType.Crawler;
-            Check("se respetan los tipos activos", Enumerable.Range(0, 20).All(_ => Spawner.RandomType() == ZombieType.Crawler));
+            Check("se respetan los tipos activos", Enumerable.Range(0, 20).All(_ => Spawner.NextType() == ZombieType.Crawler));
 
             // Aguante: muchos a la vez, reutilizados
             StandAt(home);

@@ -24,6 +24,8 @@ namespace AulaZero
         // Cada zombi anda a su manera
         float m_StrideL, m_StrideR, m_HeadTilt, m_ArmOffset;
 
+        bool Runs => m_Zombie.Type == ZombieType.Runner;
+        bool Heavy => m_Zombie.Type == ZombieType.Brute;
         bool Crawls => m_Zombie.Type == ZombieType.Crawler;
 
         /// <summary>De 0,7 a 1,15 según el momento del paso: avanza a tirones.</summary>
@@ -58,9 +60,9 @@ namespace AulaZero
             m_LastPosition = transform.position;
             if (!m_Zombie.IsOnSide) moved.y = 0f;
             m_Speed = Mathf.Lerp(m_Speed, Mathf.Min(moved.magnitude / dt, 4f), 1f - Mathf.Exp(-10f * dt));
-            m_Phase += dt * (m_Zombie.State == ZombieState.Attacking ? 5f : Mathf.Max(0.8f, m_Speed * StrideRate));
+            m_Phase += dt * (m_Zombie.State == ZombieState.Attacking ? 5f : Mathf.Max(0.8f, m_Speed * (Runs ? 5.5f : StrideRate)));
 
-            float rate = m_Zombie.State == ZombieState.Dying ? 30f : 14f;
+            float rate = m_Zombie.State switch { ZombieState.Dying => 30f, ZombieState.Jumping => 20f, _ => 14f };
             Pose(m_Zombie.State == ZombieState.Rising ? 1f : 1f - Mathf.Exp(-rate * dt));
         }
 
@@ -99,12 +101,16 @@ namespace AulaZero
             float move = Mathf.Clamp01(m_Speed / 0.25f);
             float limp = 2f - m_StrideL - m_StrideR;
             Root(Vector3.one, Quaternion.Euler(0f, 0f, s * (3f + limp * 10f) * move), Vector3.up * (Mathf.Abs(s) * 0.025f * move));
-            Bend(torso, 8f - m_Hit * 22f, s * 4f * move);
-            Bend(head, 4f - m_Hit * 25f, m_HeadTilt + slow * 10f);
-            Arms(ArmsForward, m_ArmOffset + slow * 8f, -18f, slow * 8f);
+            // El corredor va echado hacia delante braceando; el bruto se balancea con los brazos colgando
+            float lean = Runs ? 30f : Heavy ? 18f : 8f, stride = Runs ? 48f : Heavy ? 24f : 30f;
+            Bend(torso, lean - m_Hit * 22f, s * (Heavy ? 10f : 4f) * move);
+            Bend(head, 4f - lean * 0.6f - m_Hit * 25f, m_HeadTilt + slow * 10f);
+            if (Runs) Arms(-15f, -s * 60f * move, -80f, slow * 8f);
+            else if (Heavy) Arms(-28f, -s * 22f * move, -30f, slow * 6f);
+            else Arms(ArmsForward, m_ArmOffset + slow * 8f, -18f, slow * 8f);
             // La rodilla se dobla mientras la pierna va hacia delante
-            Legs(s * 30f * move * m_StrideL, -s * 30f * move * m_StrideR,
-                 8f + 45f * Mathf.Max(0f, -c) * move, 8f + 45f * Mathf.Max(0f, c) * move);
+            Legs(s * stride * move * m_StrideL, -s * stride * move * m_StrideR,
+                 8f + (stride + 15f) * Mathf.Max(0f, -c) * move, 8f + (stride + 15f) * Mathf.Max(0f, c) * move);
             Bend(jaw, 14f + 4f * slow);
         }
 
@@ -135,19 +141,61 @@ namespace AulaZero
             Bend(jaw, 18f);
         }
 
+        // Se encoge temblando con los brazos atrás, sale estirado, pasa el mueble hecho un ovillo con las garras
+        // abiertas, estira las piernas para caer y aterriza a cuatro patas antes de levantarse
         void Jump()
         {
-            if (!m_Zombie.IsAirborne)
+            float stage = m_Zombie.JumpStage;
+            if (stage < 0f)
             {
-                Crouch(0.75f);
-                return;
+                float a = Mathf.SmoothStep(0f, 1f, stage + 1f), shake = Mathf.Sin(Time.time * 55f) * 2.5f * a;
+                Root(new Vector3(1f + 0.06f * a, 1f - 0.08f * a, 1f + 0.06f * a), Quaternion.Euler(6f * a, 0f, shake), Vector3.down * (0.46f * a));
+                Bend(torso, 52f * a, shake);
+                Bend(head, -48f * a, m_HeadTilt);
+                Arms(Mathf.Lerp(ArmsForward, 65f, a), 0f, -25f, 0f);
+                Legs(-100f * a, -88f * a, 138f * a, 130f * a);
+                Bend(jaw, 12f + 20f * a);
             }
-            Root(Vector3.one, Quaternion.Euler(14f, 0f, 0f), Vector3.zero);
-            Bend(torso, 18f);
-            Bend(head, -18f, m_HeadTilt);
-            Arms(-150f, 12f, -10f, 0f);
-            Legs(-75f, -50f, 95f, 80f);
-            Bend(jaw, 34f);
+            else if (stage < 0.3f)
+            {
+                Root(new Vector3(0.93f, 1.1f, 0.93f), Quaternion.Euler(34f, 0f, 0f), Vector3.zero);
+                Bend(torso, -6f);
+                Bend(head, -30f, m_HeadTilt);
+                Arms(-168f, 8f, -6f, 0f);
+                Legs(28f, 8f, 18f, 42f);
+                Bend(jaw, 42f);
+            }
+            else if (stage < 0.72f)
+            {
+                Root(Vector3.one, Quaternion.Euler(20f, 0f, 0f), Vector3.zero);
+                Bend(torso, 34f);
+                Bend(head, -34f, m_HeadTilt);
+                Arms(-125f, 14f, -38f, 10f);
+                Bend(armL, -118f, 38f);
+                Bend(armR, -118f, -38f);
+                Legs(-112f, -96f, 128f, 116f);
+                Bend(jaw, 42f);
+            }
+            else if (stage < 1f)
+            {
+                Root(new Vector3(0.97f, 1.04f, 0.97f), Quaternion.Euler(-8f, 0f, 0f), Vector3.zero);
+                Bend(torso, 24f);
+                Bend(head, -14f, m_HeadTilt);
+                Arms(-100f, 10f, -15f, 0f);
+                Legs(-48f, -30f, 26f, 20f);
+                Bend(jaw, 34f);
+            }
+            else
+            {
+                // Se aplasta al caer y se va levantando
+                float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.35f, 2f, stage));
+                Root(new Vector3(1f + 0.12f * a, 1f - 0.16f * a, 1f + 0.12f * a), Quaternion.Euler(8f * a, 0f, 0f), Vector3.down * (0.5f * a));
+                Bend(torso, Mathf.Lerp(8f, 66f, a));
+                Bend(head, -58f * a, m_HeadTilt);
+                Arms(Mathf.Lerp(ArmsForward, -62f, a), 0f, Mathf.Lerp(-18f, -8f, a), 0f);
+                Legs(-112f * a, -84f * a, 140f * a, 128f * a);
+                Bend(jaw, 16f + 22f * a);
+            }
         }
 
         void Crouch(float amount)
@@ -210,7 +258,8 @@ namespace AulaZero
 
         void Root(Vector3 scale, Quaternion rotation, Vector3 position)
         {
-            rig.localScale = Vector3.Lerp(rig.localScale, scale, m_Blend);
+            float width = m_Zombie.BodyWidth;
+            rig.localScale = Vector3.Lerp(rig.localScale, new Vector3(scale.x * width, scale.y, scale.z * width), m_Blend);
             rig.localRotation = Quaternion.Slerp(rig.localRotation, rotation, m_Blend);
             rig.localPosition = Vector3.Lerp(rig.localPosition, position, m_Blend);
         }

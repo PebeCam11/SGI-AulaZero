@@ -19,7 +19,8 @@ namespace AulaZero
         public Zombie prefab;
         public PortalManager portals;
 
-        readonly List<ZombieType> m_Types = new();
+        readonly List<ZombieType> m_Types = new();   // los que quedan por salir en esta ronda, en orden
+        int m_Wave;   // 0 en modo libre
         ObjectPool<Zombie> m_Pool;
 
         /// <summary>Zombis creados en total: no pasa del máximo simultáneo, porque se reutilizan.</summary>
@@ -45,13 +46,56 @@ namespace AulaZero
             Shader.SetGlobalFloat(s_Silhouette, settings.hiddenSilhouette);
         }
 
-        /// <summary>Uno al azar de los tipos activos; si están todos quitados, caminante.</summary>
-        public ZombieType RandomType()
+        /// <summary>Puede salir en la oleada actual: cuanto más avanzan, más tipos.</summary>
+        bool CanAppear(ZombieTypeSettings type) =>
+            type.active && (m_Wave == 0 || !GameSettings.Instance.typesByWave || type.fromWave <= m_Wave);
+
+        bool IsNew(ZombieTypeSettings type) =>
+            m_Wave > 1 && GameSettings.Instance.typesByWave && type.active && type.fromWave == m_Wave;
+
+        /// <summary>Tipos que pueden salir ahora.</summary>
+        public int TypeCount
         {
+            get
+            {
+                int count = 0;
+                foreach (var type in GameSettings.Instance.zombieTypes) if (CanAppear(type)) count++;
+                return count;
+            }
+        }
+
+        /// <summary>Empieza una oleada, o el modo libre con 0. Devuelve el anuncio de los tipos que se estrenan, o "".</summary>
+        public string StartWave(int wave)
+        {
+            m_Wave = wave;
             m_Types.Clear();
+            var names = new List<string>();
             var types = GameSettings.Instance.zombieTypes;
-            for (int i = 0; i < types.Length; i++) if (types[i].active) m_Types.Add((ZombieType)i);
-            return m_Types.Count > 0 ? m_Types[Random.Range(0, m_Types.Count)] : ZombieType.Walker;
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (!IsNew(types[i])) continue;
+                names.Add(types[i].name);
+                m_Types.Add((ZombieType)i);   // los nuevos salen los primeros
+            }
+            return names.Count == 0 ? "" : $"{(names.Count > 1 ? "¡Nuevos" : "¡Nuevo")}: {string.Join(" y ", names)}!";
+        }
+
+        /// <summary>
+        /// El siguiente tipo. Salen por rondas: no se repite ninguno hasta que han salido todos los que pueden. Si están
+        /// todos quitados, caminante.
+        /// </summary>
+        public ZombieType NextType()
+        {
+            var types = GameSettings.Instance.zombieTypes;
+            m_Types.RemoveAll(type => !CanAppear(types[(int)type]));   // se pueden quitar desde el menú
+            if (m_Types.Count == 0)
+            {
+                for (int i = 0; i < types.Length; i++) if (CanAppear(types[i])) m_Types.Insert(Random.Range(0, m_Types.Count + 1), (ZombieType)i);
+                if (m_Types.Count == 0) return ZombieType.Walker;
+            }
+            var next = m_Types[0];
+            m_Types.RemoveAt(0);
+            return next;
         }
 
         /// <summary>Pide un zombi. Devuelve false si ahora no puede salir por ningún sitio.</summary>

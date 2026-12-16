@@ -101,6 +101,19 @@ namespace AulaZero
             Sfx.Play(Sound.Splat, point, 0.7f);
         }
 
+        /// <summary>Polvo que sale del suelo en todas direcciones.</summary>
+        public static void Dust(Vector3 point, float radius, int count)
+        {
+            if (Instance == null) return;
+            for (int i = 0; i < count; i++)
+            {
+                var way = Quaternion.Euler(0f, 360f * (i + Random.value) / count, 0f) * Vector3.forward;
+                float shade = Random.Range(0.5f, 0.75f);
+                Instance.Drop(point + way * radius + Vector3.up * 0.03f, way * Random.Range(0.6f, 1.6f) + Vector3.up * Random.Range(0.4f, 1.2f),
+                              Random.Range(0.3f, 0.55f), new Color(shade, shade * 0.95f, shade * 0.88f, 1f));
+            }
+        }
+
         void Burst(Vector3 point, Vector3 direction, int count, bool ash)
         {
             var color = ash ? new Color(0.35f, 0.33f, 0.32f, 1f) : GameSettings.ColorOf(GameSettings.Instance.bloodColor);

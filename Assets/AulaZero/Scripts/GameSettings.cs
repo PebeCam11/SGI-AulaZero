@@ -19,9 +19,20 @@ namespace AulaZero
         [Range(0.2f, 3f)] public float speed = 1f;
         [Tooltip("Color del contorno y de la silueta.")]
         public Color color = Color.green;
+        [Tooltip("Oleada desde la que aparece. En modo libre salen todos.")]
+        [Range(1, 20)] public int fromWave = 1;
+        [Tooltip("Multiplica la altura.")]
+        [Range(0.5f, 1.5f)] public float size = 1f;
+        [Tooltip("Multiplica la anchura del cuerpo.")]
+        [Range(0.5f, 2f)] public float width = 1f;
+        [Tooltip("Multiplica el daño de cada golpe.")]
+        [Range(0.2f, 5f)] public float damage = 1f;
 
-        public ZombieTypeSettings(string name, float health, float speed, Color color) =>
+        public ZombieTypeSettings(string name, float health, float speed, Color color, int fromWave, float size = 1f, float width = 1f, float damage = 1f)
+        {
             (this.name, this.health, this.speed, this.color) = (name, health, speed, color);
+            (this.fromWave, this.size, this.width, this.damage) = (fromWave, size, width, damage);
+        }
     }
 
     /// <summary>
@@ -93,13 +104,17 @@ namespace AulaZero
         [Range(0.2f, 3f)] public float zombieRiseSeconds = 0.9f;
         [Range(0.5f, 6f)] public float zombieDeathSeconds = 2.2f;
 
-        [Header("Zombis · tipos (caminante, trepador, saltador, reptante)")]
+        [Header("Zombis · tipos (caminante, trepador, saltador, reptante, corredor, bruto)")]
+        [Tooltip("En oleadas, cada tipo aparece a partir de la suya. Si no, salen todos desde el principio.")]
+        public bool typesByWave = true;
         public ZombieTypeSettings[] zombieTypes =
         {
-            new("Caminante", 50f, 1f, new Color(0.35f, 1f, 0.35f)),
-            new("Trepador", 60f, 0.9f, new Color(1f, 0.6f, 0.15f)),
-            new("Saltador", 35f, 1.2f, new Color(1f, 0.25f, 0.2f)),
-            new("Reptante", 40f, 0.75f, new Color(0.75f, 0.4f, 1f)),
+            new("Caminante", 50f, 1f, new Color(0.35f, 1f, 0.35f), 1),
+            new("Trepador", 60f, 0.9f, new Color(1f, 0.6f, 0.15f), 2),
+            new("Saltador", 35f, 1.2f, new Color(1f, 0.25f, 0.2f), 4),
+            new("Reptante", 40f, 0.75f, new Color(0.75f, 0.4f, 1f), 2),
+            new("Corredor", 30f, 1.9f, new Color(1f, 0.95f, 0.25f), 3, 0.95f, 0.85f, 0.7f),
+            new("Bruto", 150f, 0.6f, new Color(0.25f, 0.6f, 1f), 5, 1.15f, 1.35f, 2f),
         };
 
         [Header("Zombis · muebles")]
@@ -146,6 +161,8 @@ namespace AulaZero
         [Range(0f, 20f)] public float regenDelay = 4f;
         [Tooltip("Vida recuperada por segundo.")]
         [Range(0f, 50f)] public float regenPerSecond = 4f;
+        [Tooltip("Segundos que se ve la marca roja que dice de qué lado ha venido un golpe; 0 la quita.")]
+        [Range(0f, 5f)] public float damageMarkSeconds = 1.6f;
         [Tooltip("En modo libre, segundos desde que muere hasta que reaparece.")]
         [Range(1f, 15f)] public float respawnSeconds = 5f;
 

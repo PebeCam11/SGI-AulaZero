@@ -6,8 +6,8 @@ namespace AulaZero
     /// <summary>
     /// Menú de la muñeca. Se abre de tres formas: mirándose la palma izquierda (no con el puño), y entonces se cierra
     /// solo al girar la muñeca; tocando con el índice derecho el rótulo MENÚ de la muñeca izquierda, o con el botón de la
-    /// pantalla de inicio, y entonces se queda fijo delante hasta cerrarlo. Se pulsa con un pellizco de la derecha. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar;
-    /// cada opción cambia GameSettings y dura hasta salir de Play.
+    /// pantalla de inicio, y entonces se queda fijo delante hasta cerrarlo. Se pulsa con un pellizco de la derecha. Mientras está
+    /// abierto el juego está en pausa. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar; cada opción cambia GameSettings y dura hasta salir de Play.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public class GameMenu : MonoBehaviour
@@ -93,15 +93,16 @@ namespace AulaZero
             }
 
             StartPage(0);
-            Choice("Partida", () => GameDirector.IsRunning ? "En marcha · Parar" : "Empezar", director.ToggleGame);
+            Choice("Partida", () => GameDirector.IsRunning ? "En marcha · Parar" : "Empezar", () => Leave(director.ToggleGame));
             Choice("Modo de juego", () => settings.gameMode == GameMode.Waves ? "Oleadas" : "Libre",
                 () => director.SetMode(settings.gameMode == GameMode.Waves ? GameMode.Free : GameMode.Waves));
             Number("Duración de la oleada (s)", () => settings.waveSeconds, v => settings.waveSeconds = v, 10f, 10f, 180f, "0");
             Number("Descanso (s)", () => settings.restSeconds, v => settings.restSeconds = v, 2f, 2f, 60f, "0");
             Number("Dificultad inicial", () => settings.startDifficulty, v => settings.startDifficulty = Mathf.RoundToInt(v), 1f, 1f, 10f, "0");
             Number("Volumen (%)", () => settings.volume * 100f, v => settings.volume = v / 100f, 10f, 0f, 100f, "0");
-            Choice("Pausa", () => GameDirector.IsPaused ? "Seguir" : "Pausar", () => director.SetPaused(!GameDirector.IsPaused));
-            Buttons(("Reiniciar partida", director.Restart), ("Valores iniciales", () =>
+            // Con el menú abierto ya está todo parado: esto decide qué pasa después
+            Choice("Al cerrar el menú", () => director.PausedByPlayer ? "Sigue en pausa" : "Sigue el juego", () => director.SetPaused(!director.PausedByPlayer));
+            Buttons(("Reiniciar partida", () => Leave(director.Restart)), ("Valores iniciales", () =>
             {
                 var mode = settings.gameMode;   // restaurarlo a media partida cambiaría de modo
                 settings.RestoreDefaults();
@@ -109,13 +110,9 @@ namespace AulaZero
             }));
 
             StartPage(1);
-            for (int i = 0; i < settings.zombieTypes.Length; i++)
-            {
-                // El array cambia al restaurar los valores: se consulta cada vez
-                int type = i;
-                Choice(settings.zombieTypes[i].name, () => settings.zombieTypes[type].active ? "Aparece" : "No aparece",
-                    () => settings.zombieTypes[type].active = !settings.zombieTypes[type].active);
-            }
+            // Dos filas de tipos: encendidos, los que aparecen
+            for (int row = 0; row < settings.zombieTypes.Length; row += 3) TypeButtons(row, Mathf.Min(3, settings.zombieTypes.Length - row));
+            Choice("Tipos en las oleadas", () => settings.typesByWave ? "Cada vez más" : "Todos", () => settings.typesByWave = !settings.typesByWave);
             Number("Zombis a la vez", () => settings.maxZombies, v => settings.maxZombies = Mathf.RoundToInt(v), 1f, 1f, 12f, "0");
             Number("Segundos entre zombis", () => settings.zombieInterval, v => settings.zombieInterval = v, 0.5f, 0.5f, 15f, "0.0");
             Number("Velocidad (m/s)", () => settings.zombieSpeed, v => settings.zombieSpeed = v, 0.1f, 0.2f, 2f, "0.0");
@@ -221,6 +218,21 @@ namespace AulaZero
             m_RowY -= RowHeight;
         }
 
+        void TypeButtons(int first, int count)
+        {
+            var settings = GameSettings.Instance;
+            float width = (Width - Padding * 2f) / count;
+            for (int i = 0; i < count; i++)
+            {
+                // El array cambia al restaurar los valores: se consulta cada vez
+                int type = first + i;
+                m_Panel.AddButton(m_Page, Cell(-Width * 0.5f + Padding + width * (i + 0.5f), width), settings.zombieTypes[type].name,
+                    () => settings.zombieTypes[type].active = !settings.zombieTypes[type].active,
+                    () => (settings.zombieTypes[type].active ? "✓ " : "× ") + settings.zombieTypes[type].name, () => settings.zombieTypes[type].active);
+            }
+            m_RowY -= RowHeight;
+        }
+
         // ---------------------------------------------------------------- abrir y cerrar
 
         void Update()
@@ -309,6 +321,13 @@ namespace AulaZero
             m_Panel.IsVisible = true;
             if (inFront) PlaceInFront(); else Place(1f);
             Sfx.Play(Sound.Click, m_Panel.Root.position, 0.6f);
+        }
+
+        /// <summary>Opciones que cambian de pantalla: el menú se quita para que se vea.</summary>
+        void Leave(Action action)
+        {
+            action();
+            Close();
         }
 
         void Close()

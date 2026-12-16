@@ -5,14 +5,15 @@ namespace AulaZero
 {
     /// <summary>
     /// Lo que se ve durante la partida: oleada, tiempo, puntos con combo y vida, un poco por encima de la mirada;
-    /// anuncios, puntos que flotan donde cae cada zombi y flechas hacia los portales activos que quedan fuera de la
-    /// vista. También los datos de rendimiento y la postura de las manos, si se activan.
+    /// anuncios, puntos que flotan donde cae cada zombi y flechas moradas hacia los portales activos que quedan
+    /// fuera de la vista y marcas rojas que dicen de qué lado viene el daño. También los datos de rendimiento y la postura de las manos, si se activan.
     /// </summary>
     public class Hud : MonoBehaviour
     {
         const float Distance = 1.4f, AboveEyes = 0.42f, BarWidth = 0.4f;
         const float ArrowDegrees = 28f, ArrowDistance = 1f, ArrowRadius = 0.3f;
         const float PopupSeconds = 1.2f;
+        const float HitDistance = 1f, HitRadius = 0.21f;
 
         public GameDirector director;
         public PortalManager portals;
@@ -23,11 +24,21 @@ namespace AulaZero
             public float born = -10f;
         }
 
+        /// <summary>Marca de un golpe: dice de qué lado ha venido aunque el jugador se gire.</summary>
+        class HitMark
+        {
+            public Vector3 from;
+            public float born = -10f;
+            public MeshRenderer arc;
+            public TextMesh label;
+        }
+
         Transform m_Board, m_LifeFill;
         Material m_LifeColor;
         TextMesh m_Title, m_Score, m_Announce, m_Performance;
         readonly TextMesh[] m_Poses = new TextMesh[2];
         readonly Floating[] m_Popups = new Floating[8];
+        readonly HitMark[] m_Hits = new HitMark[4];
         readonly List<MeshRenderer> m_Arrows = new();
         Mesh m_ArrowMesh;
         float m_AnnounceUntil;
@@ -35,6 +46,10 @@ namespace AulaZero
 
         /// <summary>Flechas a la vista.</summary>
         public int ArrowCount { get; private set; }
+        /// <summary>Marcas de daño a la vista.</summary>
+        public int HitCount { get; private set; }
+        /// <summary>Lo que decía la última marca al recibir el golpe: nada si venía de delante.</summary>
+        public string HitLabel { get; private set; } = "";
         public string Title => m_Title.text;
         public bool IsVisible => m_Board.gameObject.activeSelf;
 
@@ -58,7 +73,36 @@ namespace AulaZero
                 vertices = new[] { new Vector3(0f, 0.5f), new Vector3(0.4f, -0.5f), new Vector3(0f, -0.25f), new Vector3(-0.4f, -0.5f) },
                 triangles = new[] { 0, 1, 2, 0, 2, 3 }
             };
+            var arc = UiShapes.HitArc(HitRadius, HitRadius + 0.035f, 60f);
+            for (int i = 0; i < m_Hits.Length; i++)
+            {
+                m_Hits[i] = new HitMark { arc = UiShapes.Create("Marca de daño", transform, arc, Color.red, 10), label = Text(transform, 0.04f, Vector3.zero) };
+                m_Hits[i].label.fontStyle = FontStyle.Bold;
+            }
             m_Board.gameObject.SetActive(false);
+        }
+
+        void Start() => Player.Instance.Hurt += OnHurt;
+
+        static string SideName(float side) =>
+            Mathf.Abs(side) > 130f ? "¡DETRÁS!" : Mathf.Abs(side) < 40f ? "" : side < 0f ? "IZQUIERDA" : "DERECHA";
+
+        void OnHurt(DamageInfo info)
+        {
+            var from = -info.direction;
+            var mark = m_Hits[0];
+            foreach (var other in m_Hits)
+            {
+                // Los golpes del mismo lado comparten marca
+                if (Time.time - other.born < GameSettings.Instance.damageMarkSeconds && Vector3.Angle(other.from, from) < 25f)
+                {
+                    mark = other;
+                    break;
+                }
+                if (other.born < mark.born) mark = other;
+            }
+            (mark.from, mark.born) = (from, Time.time);
+            HitLabel = SideName(Player.SideOf(from));
         }
 
         static TextMesh Text(Transform parent, float height, Vector3 position)
@@ -88,6 +132,7 @@ namespace AulaZero
         {
             m_AnnounceUntil = 0f;
             foreach (var popup in m_Popups) popup.born = -10f;
+            foreach (var mark in m_Hits) mark.born = -10f;
         }
 
         void LateUpdate()
@@ -97,7 +142,8 @@ namespace AulaZero
             m_Board.gameObject.SetActive(running);
             if (running) UpdateBoard(head);
 
-            bool announce = GameDirector.IsPaused || Time.time < m_AnnounceUntil;
+            // Con el menú delante, la pausa ya la dice el marcador
+            bool announce = !GameMenu.IsOpen && (GameDirector.IsPaused || Time.time < m_AnnounceUntil);
             m_Announce.gameObject.SetActive(announce);
             if (announce)
             {
@@ -106,6 +152,7 @@ namespace AulaZero
             }
             UpdatePopups(head);
             UpdateArrows(head, running);
+            UpdateHits(head, running && !GameMenu.IsOpen);
 
             var settings = GameSettings.Instance;
             m_Performance.gameObject.SetActive(settings.showPerformance);
@@ -138,6 +185,7 @@ namespace AulaZero
                 : seconds > 0 ? $"OLEADA {director.Wave}   {time}" : $"OLEADA {director.Wave}   ¡ACABA CON ELLOS!";
             if (!portals.AreOpen && director.Phase == GamePhase.Playing)
                 m_Title.text += portals.ClosedSeconds > 0f ? $" · PORTALES CERRADOS {Mathf.CeilToInt(portals.ClosedSeconds)}" : " · PORTALES CERRADOS";
+            if (GameDirector.IsPaused) m_Title.text += " · EN PAUSA";
             m_Title.color = director.Phase == GamePhase.Playing && director.Mode == GameMode.Waves && seconds <= 10
                 ? new Color(1f, 0.35f, 0.3f) : Color.white;
             m_Score.text = $"{director.Score} puntos" + (director.Combo > 1 ? $"   COMBO x{director.Combo}" : "") + $"   Zombis {Zombie.AliveCount}";
@@ -174,6 +222,32 @@ namespace AulaZero
             }
         }
 
+        /// <summary>Arcos rojos alrededor de la mirada: arriba, delante; abajo, detrás.</summary>
+        void UpdateHits(Transform head, bool visible)
+        {
+            HitCount = 0;
+            float seconds = GameSettings.Instance.damageMarkSeconds;
+            foreach (var mark in m_Hits)
+            {
+                float t = (Time.time - mark.born) / Mathf.Max(0.01f, seconds);
+                bool show = visible && t < 1f;
+                mark.arc.enabled = show;
+                mark.label.gameObject.SetActive(show);
+                if (!show) continue;
+                HitCount++;
+                // La dirección está fija en la sala: al girarse, la marca se mueve hasta quedar arriba
+                float side = Player.SideOf(mark.from);
+                float alpha = Mathf.Clamp01(2.5f * (1f - t)), pop = 1f + 0.35f * Mathf.Clamp01(1f - t * 8f);
+                mark.arc.transform.SetPositionAndRotation(head.TransformPoint(Vector3.forward * HitDistance), head.rotation * Quaternion.Euler(0f, 0f, -side));
+                mark.arc.transform.localScale = Vector3.one * pop;
+                mark.arc.sharedMaterial.color = new Color(1f, 0.12f, 0.08f, alpha);
+                mark.label.text = SideName(side);
+                var way = Quaternion.Euler(0f, 0f, -side) * Vector3.up;
+                mark.label.transform.SetPositionAndRotation(head.TransformPoint(new Vector3(way.x * HitRadius * 0.45f, way.y * HitRadius * 0.78f, HitDistance)), head.rotation);
+                mark.label.color = new Color(1f, 0.45f, 0.4f, alpha);
+            }
+        }
+
         void UpdateArrows(Transform head, bool running)
         {
             ArrowCount = 0;
@@ -199,7 +273,7 @@ namespace AulaZero
 
         MeshRenderer CreateArrow()
         {
-            var arrow = WorldText.CreateBackground("Flecha", transform, new Color(1f, 0.2f, 0.15f, 0.9f), 9);
+            var arrow = WorldText.CreateBackground("Flecha", transform, new Color(0.78f, 0.35f, 1f, 0.9f), 9);   // morada como los portales: el rojo es daño
             arrow.GetComponent<MeshFilter>().sharedMesh = m_ArrowMesh;
             return arrow;
         }

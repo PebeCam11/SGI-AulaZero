@@ -7,7 +7,7 @@ namespace AulaZero
 {
     public enum Sound
     {
-        Shot, HitConfirm, Splat, Ash, Hurt, Death, Respawn, Click, Deny, Growl, Moan, Portal, Jump,
+        Shot, HitConfirm, Splat, Ash, Hurt, Death, Respawn, Click, Deny, Growl, Moan, Portal, Jump, Land,
         BeamCharge, Beam, ShieldUp, ShieldBlock, UltimateReady, UltimateHold, Explosion,
         Combo, Horn, WaveDone, GameOver, BossRoar, Scan
     }
@@ -138,6 +138,7 @@ namespace AulaZero
                                            (0.8f + 0.2f * Tone(11f, t)) * Fade(t, d, 0.2f) * 0.35f),
             Sound.Portal => (0.9f, (t, d) => (Noise() * 0.4f + Slide(90f, 420f, t, d) * 0.4f) * Fade(t, d, 0.2f)),
             Sound.Jump => (0.35f, (t, d) => (Slide(180f, 520f, t, d) * 0.4f + Noise() * 0.15f) * Fade(t, d, 0.03f)),
+            Sound.Land => (0.4f, (t, d) => Slide(120f, 38f, t, d) * Mathf.Exp(-t * 9f) * 0.9f + Noise() * Mathf.Exp(-t * 22f) * 0.4f),
             // Los zumbidos se repiten: un número entero de ciclos, para que no se oiga el corte
             Sound.BeamCharge => (0.5f, (t, d) => (Tone(120f, t) * 0.4f + Saw(60f, t) * 0.15f + Tone(242f, t) * 0.2f) * (0.8f + 0.2f * Tone(16f, t))),
             Sound.UltimateHold => (0.5f, (t, d) => (Tone(80f, t) * 0.5f + Tone(322f, t) * 0.2f + Tone(404f, t) * 0.15f) * (0.7f + 0.3f * Tone(12f, t))),

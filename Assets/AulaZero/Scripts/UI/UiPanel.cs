@@ -15,7 +15,13 @@ namespace AulaZero
         const float AimDelay = 0.1f;
         const float NearFront = 0.12f, NearBack = 0.07f;   // a esta distancia del panel cuenta la posición de los dedos
 
-        static readonly Color s_Back = new(0.05f, 0.06f, 0.09f, 0.92f), s_Button = new(0.17f, 0.20f, 0.28f, 1f);
+        const float AppearSeconds = 0.3f;
+        // Capas, de atrás adelante
+        const int Shapes = 1, Icons = 2, Buttons = 3, Edges = 4, Texts = 5, Dot = 6;
+
+        static readonly Color s_BackTop = new(0.10f, 0.09f, 0.17f, 0.95f), s_BackBottom = new(0.03f, 0.03f, 0.06f, 0.95f);
+        static readonly Color s_Edge = new(0.62f, 0.32f, 1f, 0.9f), s_EdgeLow = new(0.3f, 0.14f, 0.5f, 0.6f);
+        static readonly Color s_Button = new(0.20f, 0.22f, 0.33f, 1f);
         static readonly Color s_Selected = new(0.16f, 0.42f, 0.36f, 1f);
         static readonly Color s_Hover = new(0.35f, 0.25f, 0.60f, 1f), s_Pressed = new(0.70f, 0.40f, 1.00f, 1f);
 
@@ -27,6 +33,7 @@ namespace AulaZero
             public Material material;
             public Action action;
             public Func<bool> selected;
+            public Color color;
             public float flash, grow;
         }
 
@@ -34,9 +41,11 @@ namespace AulaZero
         readonly List<(TextMesh text, Func<string> value)> m_Values = new();
         readonly Queue<(float time, Button button)> m_History = new();
         readonly int m_Order;
+        readonly Vector2 m_Size;
         readonly Transform m_Dot;
         readonly LineRenderer m_Ray;
         Button m_Hovered;
+        float m_ShownAt;
 
         public Transform Root { get; }
         public bool IsVisible
@@ -45,6 +54,7 @@ namespace AulaZero
             set
             {
                 if (!value && m_Ray != null) m_Ray.enabled = false;
+                if (value && !IsVisible) m_ShownAt = Time.unscaledTime;
                 m_History.Clear();
                 Root.gameObject.SetActive(value);
             }
@@ -55,11 +65,13 @@ namespace AulaZero
         public UiPanel(string name, Transform parent, Vector2 size, int order)
         {
             m_Order = order;
+            m_Size = size;
             Root = new GameObject(name).transform;
             Root.SetParent(parent, false);
-            var back = WorldText.CreateBackground("Fondo", Root, s_Back, order);
-            back.transform.localScale = new Vector3(size.x, size.y, 1f);
-            m_Dot = WorldText.CreateBackground("Punto del pellizco", Root, Color.white, order + 3).transform;
+            float radius = Mathf.Min(size.x, size.y) * 0.05f;
+            UiShapes.Create("Fondo", Root, UiShapes.Rounded(size, radius, s_BackTop, s_BackBottom), Color.white, order);
+            UiShapes.Create("Borde", Root, UiShapes.Frame(size, radius, radius * 0.12f, s_Edge, s_EdgeLow), Color.white, order + Shapes);
+            m_Dot = WorldText.CreateBackground("Punto del pellizco", Root, Color.white, order + Dot).transform;
             m_Dot.localScale = Vector3.one * 0.006f;
             m_Ray = new GameObject("Rayo").AddComponent<LineRenderer>();
             m_Ray.transform.SetParent(parent, false);
@@ -77,7 +89,7 @@ namespace AulaZero
             text.text = content;
             text.anchor = anchor;
             text.transform.localPosition = new Vector3(position.x, position.y, -0.001f);
-            text.GetComponent<MeshRenderer>().sortingOrder = m_Order + 2;
+            text.GetComponent<MeshRenderer>().sortingOrder = m_Order + Texts;
             return text;
         }
 
@@ -88,21 +100,58 @@ namespace AulaZero
             return text;
         }
 
+        /// <summary>Tarjeta de fondo, sin acción.</summary>
+        public void AddCard(Rect rect, float radius, Color top, Color bottom) =>
+            UiShapes.Create("Tarjeta", Root, UiShapes.Rounded(rect.size, radius, top, bottom), Color.white, m_Order + Shapes).transform.localPosition = rect.center;
+
+        public void AddIcon(Mesh mesh, Vector2 position, Color color) =>
+            UiShapes.Create("Icono", Root, mesh, color, m_Order + Icons).transform.localPosition = position;
+
+        /// <summary>Cabecera roja que chorrea, con el título y, si no es "", un subtítulo.</summary>
+        public void AddHeader(string title, string subtitle, float titleHeight)
+        {
+            const float height = 0.19f;
+            float width = m_Size.x - 0.04f, y = m_Size.y * 0.5f - 0.02f - height * 0.5f;
+            Color top = new(0.78f, 0.07f, 0.09f), bottom = new(0.36f, 0.02f, 0.06f);
+            // Goterones: más largos en los lados, donde no hay texto debajo
+            foreach (var (x, wide, length) in new[] { (-0.46f, 0.024f, 0.10f), (-0.425f, 0.016f, 0.055f), (-0.36f, 0.02f, 0.035f), (-0.1f, 0.014f, 0.02f),
+                                                      (0.14f, 0.018f, 0.024f), (0.37f, 0.016f, 0.045f), (0.415f, 0.026f, 0.085f), (0.46f, 0.016f, 0.04f) })
+                AddCard(new Rect(x * width - wide * 0.5f, y - height * 0.5f - length, wide, length + 0.02f), wide * 0.5f, bottom, bottom);
+            AddCard(new Rect(-width * 0.5f, y - height * 0.5f, width, height), 0.03f, top, bottom);
+            bool two = subtitle != "";
+            AddText(Root, title, new Vector2(0f, y + (two ? 0.028f : 0f)), TextAnchor.MiddleCenter, titleHeight).fontStyle = FontStyle.Bold;
+            if (two) AddText(Root, subtitle, new Vector2(0f, y - 0.058f), TextAnchor.MiddleCenter, 0.034f).color = new Color(1f, 0.78f, 0.7f);
+        }
+
         /// <param name="value">Si no es null, el rótulo se actualiza solo.</param>
+        /// <param name="caption">Segunda línea, más pequeña, debajo del rótulo.</param>
         public void AddButton(Transform parent, Rect rect, string label, Action action, Func<string> value = null,
-                              Func<bool> selected = null, float textHeight = 0.011f)
+                              Func<bool> selected = null, float textHeight = 0.011f, Color? color = null, Func<string> caption = null)
         {
             var holder = new GameObject($"Botón {label}").transform;
             holder.SetParent(parent, false);
             holder.localPosition = rect.center;
-            var back = WorldText.CreateBackground("Fondo", holder, s_Button, m_Order + 1);
-            back.transform.localScale = new Vector3(rect.width, rect.height, 1f);
-            var text = AddText(holder, label, Vector2.zero, TextAnchor.MiddleCenter, textHeight);
+            float radius = Mathf.Min(rect.width, rect.height) * 0.22f;
+            var back = UiShapes.Create("Fondo", holder, UiShapes.Rounded(rect.size, radius, Color.white, new Color(0.62f, 0.62f, 0.7f)), s_Button, m_Order + Buttons);
+            UiShapes.Create("Borde", holder, UiShapes.Frame(rect.size, radius, radius * 0.12f, new Color(1f, 1f, 1f, 0.45f), new Color(1f, 1f, 1f, 0.08f)), Color.white, m_Order + Edges);
+            var text = AddText(holder, label, Vector2.up * (caption != null ? rect.height * 0.14f : 0f), TextAnchor.MiddleCenter, textHeight);
+            if (caption != null)
+            {
+                text.fontStyle = FontStyle.Bold;
+                AddValue(holder, caption, Vector2.down * (rect.height * 0.22f), TextAnchor.MiddleCenter, 0.021f).color = new Color(1f, 1f, 1f, 0.85f);
+            }
             if (value != null) m_Values.Add((text, value));
-            m_Buttons.Add(new Button { rect = rect, holder = holder, text = text, material = back.sharedMaterial, action = action, selected = selected });
+            m_Buttons.Add(new Button { rect = rect, holder = holder, text = text, material = back.sharedMaterial, action = action, selected = selected, color = color ?? s_Button });
         }
 
         // ---------------------------------------------------------------- usar
+
+        /// <summary>Crece al aparecer: se pasa un poco y vuelve.</summary>
+        public void Animate()
+        {
+            float t = Mathf.Clamp01((Time.unscaledTime - m_ShownAt) / AppearSeconds) - 1f;
+            Root.localScale = Vector3.one * Mathf.LerpUnclamped(0.8f, 1f, 1f + t * t * (2.7f * t + 1.7f));
+        }
 
         /// <summary>Señala y pulsa con una mano. magnet: distancia (m) a la que un botón atrae.</summary>
         public void Tick(Hand hand, float magnet)
@@ -132,7 +181,7 @@ namespace AulaZero
                 button.flash = Mathf.MoveTowards(button.flash, 0f, Time.unscaledDeltaTime * 4f);
                 button.grow = Mathf.MoveTowards(button.grow, button == m_Hovered ? 1f : 0f, Time.unscaledDeltaTime * 10f);
                 button.holder.localScale = Vector3.one * (1f + 0.08f * button.grow);
-                var idle = button.selected != null && button.selected() ? s_Selected : s_Button;
+                var idle = button.selected != null && button.selected() ? s_Selected : button.color;
                 button.material.color = Color.Lerp(Color.Lerp(idle, s_Hover, button.grow), s_Pressed, button.flash);
             }
             foreach (var (text, value) in m_Values) if (text.gameObject.activeInHierarchy) text.text = value();

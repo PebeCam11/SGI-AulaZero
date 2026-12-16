@@ -7,7 +7,7 @@ using Random = UnityEngine.Random;
 namespace AulaZero
 {
     /// <summary>Mismo orden que GameSettings.zombieTypes.</summary>
-    public enum ZombieType { Walker, Climber, Jumper, Crawler }
+    public enum ZombieType { Walker, Climber, Jumper, Crawler, Runner, Brute }
 
     public enum ZombieState { Inactive, Rising, Emerging, Walking, Attacking, Climbing, Jumping, Hiding, Dying }
 
@@ -29,7 +29,7 @@ namespace AulaZero
         const float ModelHeight = 1.6f;      // altura de las mallas con escala 1
         const float RouteSeconds = 0.3f;     // cada cuánto se recalcula la ruta
         const float OverFurniture = 0.6f;    // lo que se estira si un mueble no le deja acercarse más
-        const float CrouchSeconds = 0.35f, LandSeconds = 0.25f;
+        const float CrouchSeconds = 0.5f, LandSeconds = 0.4f;
         const float GazeDegrees = 12f, HideNearest = 2.5f, HideFarthest = 7f;
 
         [Header("Aspecto")]
@@ -50,6 +50,8 @@ namespace AulaZero
 
         static readonly Color s_BossColor = new(1f, 0.1f, 0.05f);
         static readonly Color s_SkinTone = new(0.45f, 0.62f, 0.38f);
+        // Por tipo: el corredor, pálido; el bruto, azulado
+        static readonly Color[] s_SkinTints = { Color.white, Color.white, Color.white, new(1f, 0.85f, 1.05f), new(1.35f, 1.1f, 1.2f), new(0.7f, 0.85f, 1.25f) };
         static readonly Color[] s_Shirts =
         {
             new(0.45f, 0.35f, 0.32f), new(0.27f, 0.34f, 0.50f), new(0.50f, 0.46f, 0.38f),
@@ -67,6 +69,7 @@ namespace AulaZero
         NavMeshAgent m_Agent;
         MaterialPropertyBlock m_Block;
         BossBar m_Bar;
+        JumpFx m_JumpFx;
         Action<Zombie> m_Finished;
         float m_StateTime, m_SpeedFactor, m_Flash, m_NextRoute, m_NextAttack, m_Reach, m_NextMoan;
         Vector3 m_EmergeFrom, m_EmergeTo;
@@ -116,6 +119,12 @@ namespace AulaZero
             ZombieState.Jumping => CrouchSeconds + m_JumpSeconds + LandSeconds,
             _ => GameSettings.Instance.zombieRiseSeconds,
         }));
+        /// <summary>Momento del salto: de −1 a 0 se agacha, de 0 a 1 vuela y de 1 a 2 cae y se levanta.</summary>
+        public float JumpStage => m_StateTime < CrouchSeconds ? m_StateTime / CrouchSeconds - 1f
+            : m_StateTime < CrouchSeconds + m_JumpSeconds ? (m_StateTime - CrouchSeconds) / m_JumpSeconds
+            : 1f + Mathf.Clamp01((m_StateTime - CrouchSeconds - m_JumpSeconds) / LandSeconds);
+        /// <summary>Anchura del cuerpo respecto a la normal.</summary>
+        public float BodyWidth => IsBoss ? 1f : Stats.width;
         /// <summary>Está en el aire, en mitad de un salto.</summary>
         public bool IsAirborne => State == ZombieState.Jumping && m_StateTime > CrouchSeconds && m_StateTime < CrouchSeconds + m_JumpSeconds;
         /// <summary>Trepa o baja por el lado de un mueble.</summary>
@@ -193,7 +202,7 @@ namespace AulaZero
             IsBoss = order.boss;
             Type = order.boss ? ZombieType.Walker : order.type;
             Health = MaxHealth = Stats.health * GameDirector.HealthFactor * (IsBoss ? settings.bossHealthFactor : 1f);
-            Height = HeightFor(RoomModel.CeilingHeight) * (IsBoss ? settings.bossSizeFactor : Random.Range(0.94f, 1.06f));
+            Height = HeightFor(RoomModel.CeilingHeight) * (IsBoss ? settings.bossSizeFactor : Stats.size * Random.Range(0.94f, 1.06f));
             Height = Mathf.Min(Height, RoomModel.CeilingHeight * 0.92f);
             m_SpeedFactor = IsBoss ? 0.8f : Random.Range(0.9f, 1.1f);
             m_Flash = 0f;
@@ -212,7 +221,7 @@ namespace AulaZero
 
             head.sharedMesh = heads[Random.Range(0, heads.Length)];
             torso.sharedMesh = torsos[Random.Range(0, torsos.Length)];
-            m_Block.SetColor(s_Skin, s_SkinTone * Random.Range(0.85f, 1.1f));
+            m_Block.SetColor(s_Skin, s_SkinTone * s_SkinTints[(int)Type] * Random.Range(0.85f, 1.1f));
             m_Block.SetColor(s_Shirt, s_Shirts[Random.Range(0, s_Shirts.Length)]);
             m_Block.SetColor(s_Pants, s_Trousers[Random.Range(0, s_Trousers.Length)]);
             m_Block.SetColor(s_Outline, IsBoss ? s_BossColor : Stats.color);
@@ -264,6 +273,12 @@ namespace AulaZero
 
         void Enter(ZombieState state)
         {
+            if (State == ZombieState.Jumping && state != ZombieState.Jumping)
+            {
+                m_JumpFx.End();
+                m_Block.SetColor(s_Outline, Stats.color);
+                ShowBlock();
+            }
             State = state;
             m_StateTime = 0f;
         }
@@ -446,8 +461,11 @@ namespace AulaZero
                 Enter(ZombieState.Climbing);
                 return;
             }
-            m_JumpSeconds = 0.45f + 0.16f * Vector3.Distance(m_Crossing.takeoff, m_Crossing.landing);
+            m_JumpSeconds = 0.55f + 0.16f * Vector3.Distance(m_Crossing.takeoff, m_Crossing.landing);
+            if (m_JumpFx == null) m_JumpFx = JumpFx.Create(transform, m_Animator.forearmL, m_Animator.forearmR);
+            m_JumpFx.Begin(m_Crossing.landing, Stats.color);
             Enter(ZombieState.Jumping);
+            Sfx.Play(Sound.Growl, transform.position + Vector3.up, 0.7f, 1.9f);
         }
 
         void Climb()
@@ -462,13 +480,34 @@ namespace AulaZero
 
         void Jump()
         {
-            float before = m_StateTime - Time.deltaTime;
-            if (before <= CrouchSeconds && m_StateTime > CrouchSeconds) Sfx.Play(Sound.Jump, transform.position);
+            float before = m_StateTime - Time.deltaTime, air = CrouchSeconds + m_JumpSeconds;
+            m_JumpFx.Tick(JumpStage);
+            if (m_StateTime <= CrouchSeconds)
+            {
+                // Avisa: el contorno late cada vez más deprisa
+                float charge = m_StateTime / CrouchSeconds;
+                m_Block.SetColor(s_Outline, Color.Lerp(Stats.color, Color.white, charge * (0.5f + 0.5f * Mathf.Sin(charge * charge * 30f))));
+                ShowBlock();
+            }
+            else if (before <= CrouchSeconds)
+            {
+                m_Block.SetColor(s_Outline, Stats.color);
+                ShowBlock();
+                Sfx.Play(Sound.Jump, transform.position);
+                Blood.Dust(m_Crossing.takeoff, 0.15f, 14);
+            }
+            if (before <= air && m_StateTime > air)
+            {
+                Sfx.Play(Sound.Land, m_Crossing.landing);
+                Blood.Dust(m_Crossing.landing, 0.25f, 30);
+            }
             float t = Mathf.Clamp01((m_StateTime - CrouchSeconds) / m_JumpSeconds);
             var position = Vector3.Lerp(m_Crossing.takeoff, m_Crossing.landing, t);
             // Sube y baja deprisa, para pasar el borde del mueble sin meterse en él
             float arc = 1f - Mathf.Pow(Mathf.Abs(2f * t - 1f), 3f);
             position.y = RoomModel.FloorY + arc * (m_Crossing.height + 0.2f);
+            // y encima un arco más alto, si el techo lo permite
+            position.y += Mathf.Sin(t * Mathf.PI) * Mathf.Clamp(RoomModel.CeilingHeight - Height * 0.85f - m_Crossing.height - 0.2f, 0f, 0.3f);
             transform.position = position;
             if (Progress >= 1f) StartWalking();
         }
@@ -488,7 +527,7 @@ namespace AulaZero
             if (m_StateTime < m_NextAttack || !Player.Instance.IsAlive || !GameDirector.IsRunning) return;
             m_NextAttack = m_StateTime + settings.zombieAttackInterval;
             m_Animator.Strike();
-            Player.Instance.TakeDamage(new DamageInfo(settings.zombieDamage * (IsBoss ? settings.bossDamageFactor : 1f),
+            Player.Instance.TakeDamage(new DamageInfo(settings.zombieDamage * (IsBoss ? settings.bossDamageFactor : Stats.damage),
                                                       Camera.main.transform.position, Flat(toPlayer).normalized));
         }
 
