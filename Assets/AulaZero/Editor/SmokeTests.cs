@@ -692,6 +692,11 @@ namespace AulaZero.EditorTests
                 yield return Settings.zombieDeathSeconds + 0.1f;
                 Check($"{type} vuelve al almacén", Zombie.Active.Count == 0);
             }
+            var column = Column(home);
+            while (column.MoveNext()) yield return column.Current;
+            var follow = PortalsFollow(home);
+            while (follow.MoveNext()) yield return follow.Current;
+
             Check("cada tipo con su color", colors.Count == Settings.zombieTypes.Length, colors.Count);
 
             // Cuanto más avanzan las oleadas, más tipos; los nuevos se anuncian y salen primero
@@ -765,6 +770,75 @@ namespace AulaZero.EditorTests
             Check("se reutilizan", Spawner.CreatedCount < Director.Kills + 1 || Director.Kills < 8, $"{Spawner.CreatedCount} creados, {Director.Kills} eliminados, antes {before}");
         }
 
+        /// <summary>Con una columna justo entre el zombi y el jugador, la rodea en vez de quedarse detrás.</summary>
+        static IEnumerator<float> Column(Vector3 home)
+        {
+            StandAt(home);
+            var column = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            column.name = "Columna de prueba";
+            column.transform.localScale = new Vector3(0.4f, 2.4f, 0.4f);
+            var block = column.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+            block.carving = true;
+            block.carveOnlyStationary = false;
+            float margin = 1f + Settings.zombieRadius * 2f / 0.4f;
+            block.size = new Vector3(margin, 1f, margin);
+            foreach (float away in new[] { 0.6f, 1.1f })
+            {
+                var from = home;
+                bool placed = false;
+                for (int i = 0; i < 24 && !placed; i++)
+                {
+                    var way = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
+                    column.transform.position = home + way * away + Vector3.up * 1.2f;
+                    yield return 0.1f;
+                    from = home + way * (away + 0.55f);
+                    placed = RoomNavMesh.TryNearest(from, 0.1f, out from) && RoomNavMesh.TryTarget(from, out _);
+                }
+                if (!placed)
+                {
+                    Debug.Log($"[PRUEBA] En esta sala no cabe una columna a {away} m.");
+                    continue;
+                }
+                var zombies = new[] { Spawn(ZombieType.Walker, from), Spawn(ZombieType.Brute, from), Spawn(ZombieType.Runner, from) };
+                float start = Time.time;
+                var until = Until(() => zombies.All(z => z.State == ZombieState.Attacking), 25f);
+                bool inside = false;
+                while (until.MoveNext())
+                {
+                    inside |= zombies.Any(z => column.GetComponent<Collider>().bounds.Contains(z.transform.position + Vector3.up));
+                    yield return 0f;
+                }
+                bool clear = zombies.All(z =>
+                {
+                    var a = z.transform.position + Vector3.up * 1.4f;
+                    var b = new Vector3(Head.position.x, a.y, Head.position.z);
+                    return !column.GetComponent<Collider>().bounds.IntersectRay(new Ray(a, b - a), out float hit) || hit > Vector3.Distance(a, b);
+                });
+                Check($"tres zombis rodean una columna a {away} m y atacan a la vista", zombies.All(z => z.State == ZombieState.Attacking) && clear && !inside,
+                      $"{Time.time - start:0.0} s, {string.Join(", ", zombies.Select(z => z.State))}, a la vista {clear}, por dentro {inside}");
+                Zombie.RemoveAll();
+            }
+            Object.Destroy(column);
+            yield return 0.2f;
+        }
+
+        /// <summary>Al cambiar el jugador de sitio, los portales automáticos se reparten de nuevo lejos de él.</summary>
+        static IEnumerator<float> PortalsFollow(Vector3 home)
+        {
+            Portals.Prepare();
+            yield return 0.1f;
+            var before = Portals.Portals.ToArray();
+            StandAt(home + Vector3.forward * 0.3f);
+            yield return 0.2f;
+            Check("un paso corto no mueve los portales", Portals.Portals.SequenceEqual(before));
+            var goal = Portals.Portals.OrderByDescending(p => Vector3.Distance(p.Exit, home)).First().Exit;
+            StandAt(goal);
+            yield return 0.2f;
+            Check("al cruzar la sala cambian de sitio", Portals.Count > 0 && !Portals.Portals.SequenceEqual(before), $"{before.Length} → {Portals.Count}");
+            StandAt(home);
+            yield return 0.2f;
+        }
+
         static IEnumerator<float> Gore()
         {
             BeginQuiet();
@@ -789,6 +863,21 @@ namespace AulaZero.EditorTests
                     Check("con nivel 1 las manchas se borran solas", blood.StainCount == 0, blood.StainCount);
                 }
             }
+            int Pieces() => blood.GetComponentsInChildren<MeshRenderer>().Count(r => r.name is "Trozo" or "Miembro");
+            Check("con nivel 3 saltan trozos", Pieces() > 0, Pieces());
+            yield return 2f;
+            Check("y se quedan en el suelo, dentro de la sala", blood.GetComponentsInChildren<MeshRenderer>().Where(r => r.name is "Trozo" or "Miembro")
+                .All(r => r.transform.position.y > RoomModel.FloorY - 0.05f), Pieces());
+            var victim = Spawn(ZombieType.Walker, spot);
+            yield return 1f;
+            var neck = victim.GetComponent<ZombieAnimator>().head;
+            victim.TakeDamage(new DamageInfo(9999f, victim.head.transform.position, way));
+            Check("un disparo mortal en la cabeza la revienta", neck.localScale == Vector3.zero && Blood.Instance.StainCount > counts[3]);
+            yield return Settings.zombieDeathSeconds + 0.2f;
+            var next = Spawn(ZombieType.Walker, spot);
+            yield return 0.1f;
+            Check("el siguiente vuelve a tener cabeza", next.GetComponent<ZombieAnimator>().head.localScale == Vector3.one);
+            Zombie.RemoveAll();
             Check("nivel 0 sin sangre", counts[0] == 0);
             Check("más nivel, más manchas", counts[1] > 0 && counts[2] > counts[1] && counts[3] > counts[2], string.Join(", ", counts));
             var stain = blood.GetComponentsInChildren<MeshRenderer>().First(r => r.name == "Mancha");
@@ -800,7 +889,7 @@ namespace AulaZero.EditorTests
             Check("límite de manchas", blood.StainCount == 10, blood.StainCount);
             blood.Clear();
             yield return 2f;
-            Check("limpiar la sala", blood.StainCount == 0, blood.StainCount);
+            Check("limpiar la sala", blood.StainCount == 0 && Pieces() == 0, blood.StainCount);
         }
 
         static IEnumerator<float> Menu()
@@ -845,6 +934,21 @@ namespace AulaZero.EditorTests
             Check("con el menú abierto el juego se pausa", GameDirector.IsPaused && Time.time == clock);
             Check("los zombis se quedan quietos", walker.State == ZombieState.Walking && walker.transform.position == place &&
                 walker.GetComponent<ZombieAnimator>().legL.localRotation == pose, walker.State);
+            Settings.menuPauses = false;
+            wait = Real(0.5f);
+            while (wait.MoveNext()) yield return 0f;
+            Check("si se elige, el juego sigue con el menú abierto", !GameDirector.IsPaused && walker.transform.position != place && GameMenu.IsOpen);
+            var stood = Player.FloorPosition;
+            StandAt(stood + Head.right * 1.5f);
+            wait = Real(1.5f);
+            while (wait.MoveNext()) yield return 0f;
+            Check("el menú va con el jugador cuando anda", Vector3.Distance(menu.Panel.Root.position, Head.position) < Settings.menuDistance + 0.1f,
+                  Vector3.Distance(menu.Panel.Root.position, Head.position));
+            StandAt(stood);
+            Settings.menuPauses = true;
+            wait = Real(1.5f);
+            while (wait.MoveNext()) yield return 0f;
+            (place, clock) = (walker.transform.position, Time.time);
             menu.Panel.TryFind("CERRAR", out var close);
             HandSimulator.AimAt = close;
             wait = Real(0.3f);
@@ -868,8 +972,9 @@ namespace AulaZero.EditorTests
             foreach (var (tab, label, changed) in new (string, string, Func<object>)[]
             {
                 ("Modo", "+ Duración de la oleada (s)", () => Settings.waveSeconds), ("Modo", "− Volumen (%)", () => Settings.volume),
+                ("Modo", "Con el menú abierto", () => Settings.menuPauses), ("Zombis", "Portales según te mueves", () => Settings.portalsFollow),
                 ("Zombis", "Trepador", () => Settings.zombieTypes[1].active), ("Zombis", "+ Zombis a la vez", () => Settings.maxZombies),
-                ("Gore", "+ Nivel de gore", () => Settings.gore), ("Gore", "Color de la sangre", () => Settings.bloodColor),
+                ("Gore", "− Nivel de gore", () => Settings.gore), ("Gore", "Color de la sangre", () => Settings.bloodColor),
                 ("Poderes", "Color de la energía", () => Settings.powerColor), ("Poderes", "Disparo", () => Settings.autoFire),
                 ("Depurar", "Malla del aula", () => Settings.roomView), ("Depurar", "Lo real tapa", () => Settings.occlusion),
                 ("Depurar", "Ver rendimiento", () => Settings.showPerformance),
