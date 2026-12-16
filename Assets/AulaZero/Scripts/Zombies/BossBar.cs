@@ -33,7 +33,7 @@ namespace AulaZero
 
         void LateUpdate()
         {
-            if (m_Boss == null || !m_Boss.IsAlive)
+            if (m_Boss == null || !m_Boss.IsAlive || !m_Boss.IsBoss)   // su cuerpo se puede reutilizar para otro
             {
                 gameObject.SetActive(false);
                 return;

@@ -17,13 +17,13 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 4. Reiniciar Unity después de cambiar esos ajustes.
 
 ## Aula Zero
-**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. En cuanto llega la sala aparece el panel de inicio con sus medidas. Apuntar con la mano derecha a *Modo libre* u *Oleadas* y pellizcar. La malla que capturó el visor **no se dibuja**, pero sigue funcionando: tapa a los zombis y recibe los disparos. Para verla: menú › Depurar › Malla del aula.
+**Con gafas:** conectar el visor, entrar en Link, abrir `AulaZero.unity`, pulsar **Play**, ponerse el visor y **dejar los mandos en la mesa**. En cuanto llega la sala aparece el panel de inicio con sus medidas, los gestos y el récord de cada modo. Apuntar con la mano derecha a *Modo libre* u *Oleadas* y pellizcar. La malla que capturó el visor **no se dibuja**, pero sigue funcionando: tapa a los zombis y recibe los disparos. Para verla: menú › Depurar › Malla del aula.
 
 **Sin gafas:** con Link cerrado, Play carga a los 3 s un aula escaneada de ejemplo, con su malla, y manos manejadas por teclado.
 
 | Gesto | Qué hace | Sin gafas |
 |---|---|---|
-| Mano en pistola y **golpe rápido hacia arriba**, como el retroceso (cualquier mano) | Disparo hacia donde se apuntaba antes del golpe. Para repetir, bajar la mano; un caminante muere con 2 aciertos | Clic izquierdo |
+| Mano en pistola y **golpe rápido hacia arriba**, como el retroceso (cualquier mano) | Disparo hacia donde se apuntaba antes del golpe. Para repetir, bajar la mano; un caminante muere con 2 aciertos. Con un zombi a menos de 2 m ayuda más a apuntar y basta un golpe más corto | Clic izquierdo |
 | Juntar las dos manos abiertas, palmas hacia delante, y empujar | Rayo cargado: atraviesa a varios zombis | Mantener C y soltar |
 | Puño izquierdo levantado delante, sin la palma al cielo | Escudo: para los golpes de frente; la derecha sigue libre | Mantener G |
 | Con la barra llena, puño con la palma al cielo y abrir la mano | Ataque definitivo: explosión que alcanza a todos los zombis del aula, estén donde estén (al jefe le quita el 35 %) | Mantener U y soltar |
@@ -35,11 +35,11 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 
 Más teclas sin gafas: WASD y botón derecho del ratón para moverse y mirar; Intro pulsa el primer botón del panel; M cambia la malla (oculta, suave, completa, con nombres); 1 a 6, posturas de la mano derecha (con Mayús, de la izquierda).
 
-**Partida.** *Libre*: zombis sin fin y, al caer, se reaparece. *Oleadas*: 30 s cada una, con descanso, cada vez más difíciles; cada 3 llega el jefe final (×10 de vida, 1000 puntos), siempre por el punto más lejano del jugador, y desde la 4 los saltadores saltan los muebles. En la primera oleada, y en los primeros 30 s del modo libre, los zombis salen solo por los portales más lejanos. Los puntos suben con el combo y se guarda el récord.
+**Partida.** *Libre*: zombis sin fin y, al caer, se reaparece. *Oleadas*: 30 s cada una, con descanso, cada vez más difíciles; cada 3 llega el jefe final (×10 de vida, 1000 puntos), siempre por el punto más lejano del jugador, y hasta la 5 cada una estrena tipos de zombis, que se anuncian y salen los primeros. En la primera oleada, y en los primeros 30 s del modo libre, los zombis salen solo por los portales más lejanos. Los puntos suben con el combo y se guarda el récord. Eliminar un zombi devuelve un 5 % de la vida y eliminar al jefe, un 20 %. Al recibir un golpe, un arco rojo señala de qué lado ha venido (arriba, delante; abajo, detrás); las flechas moradas señalan portales.
 
-**Zombis:** caminante (verde, rodea los muebles), trepador (naranja, se sube), saltador (rojo, los salta) y reptante (violeta, a ras de suelo). A veces se esconden detrás de un mueble. Si algo real los tapa se ve su silueta, y de cerca se transparentan.
+**Zombis:** caminante (verde, desde la oleada 1), trepador (naranja, se sube a los muebles, 2), reptante (violeta, a ras de suelo, 2), corredor (amarillo, rápido y débil, 3), saltador (rojo, salta los muebles y un aro avisa de dónde cae, 4) y bruto (azul, grande, lento y pega el doble, 5). En modo libre salen todos. La oleada de cada tipo se cambia en `GameSettings` (*From Wave*). A veces se esconden detrás de un mueble. Si algo real los tapa se ve su silueta, y de cerca se transparentan.
 
-**Menú:** pestañas Modo, Zombis, Gore (0 a 3), Poderes y Depurar. Cada opción cambia `GameSettings` y dura hasta salir de Play. Los valores iniciales están en `Assets/AulaZero/Resources/GameSettings.asset`.
+**Menú:** mientras está abierto el juego se pausa: zombis, portales y tiempo se paran. En la pantalla de inicio solo se abre con su botón. Pestañas Modo, Zombis, Gore (0 a 3), Poderes y Depurar. Cada opción cambia `GameSettings` y dura hasta salir de Play. Los valores iniciales están en `Assets/AulaZero/Resources/GameSettings.asset`.
 
 La oclusión usa la malla del escaneo, no el sensor de profundidad: una persona u objeto que se mueva no tapa a los zombis. Los mensajes de la consola empiezan por `[AULA]`.
 
