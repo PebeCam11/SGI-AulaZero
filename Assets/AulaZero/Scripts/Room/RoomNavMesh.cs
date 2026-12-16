@@ -8,15 +8,19 @@ namespace AulaZero
 {
     /// <summary>
     /// NavMesh de la sala, creada al detectarla: se anda por el suelo y se rodean los muebles y todo lo que haya
-    /// en la malla escaneada a la altura del cuerpo, aunque las gafas no lo reconozcan como mueble.
+    /// en la malla escaneada a la altura del cuerpo, aunque las gafas no lo reconozcan como mueble. Las columnas se
+    /// rodean siempre, también cuando hay tantas cosas en la sala que el resto de la malla no se tiene en cuenta.
     /// </summary>
     public class RoomNavMesh : MonoBehaviour
     {
         const int NotWalkable = 1;         // área predefinida de Unity
         const float Cell = 0.1f;           // tamaño (m) de la rejilla con la que se busca en la malla
         const float LowestObstacle = 0.2f, HighestObstacle = 1.2f;
+        const float TallFrom = 1.4f, TallTo = 1.9f;   // lo que también llega ahí es una columna, una pared o un armario
         const int MinSamplesPerCell = 3;
         const float MinReachableShare = 0.25f;
+
+        enum Scan { None, Tall, All }
 
         NavMeshData m_Data;
         NavMeshDataInstance m_Instance;
@@ -42,15 +46,15 @@ namespace AulaZero
 
         /// <summary>
         /// Con la malla se rodea todo lo escaneado; si la sala está tan llena que el jugador queda encerrado,
-        /// se tienen en cuenta solo los muebles reconocidos.
+        /// se tienen en cuenta solo los muebles reconocidos y lo que es tan alto como una columna.
         /// </summary>
         void BuildBest()
         {
-            Build(RoomModel.ScanMesh != null);
-            if (RoomModel.ScanMesh != null && ReachableShare() < MinReachableShare)
+            for (var scan = RoomModel.ScanMesh != null ? Scan.All : Scan.None; ; scan--)
             {
-                Debug.Log("[AULA] La malla deja poco suelo libre: las rutas usan solo los muebles.");
-                Build(false);
+                Build(scan);
+                if (scan == Scan.None || ReachableShare() >= MinReachableShare) break;
+                Debug.Log($"[AULA] La malla deja poco suelo libre ({scan}): las rutas usan menos partes de ella.");
             }
             if (!IsReady) Debug.LogWarning("[AULA] No se han podido crear las rutas: los zombis irán en línea recta.");
             Ready?.Invoke();
@@ -71,7 +75,7 @@ namespace AulaZero
             return total > 0 ? (float)reached / total : 0f;
         }
 
-        void Build(bool useScan)
+        void Build(Scan scan)
         {
             Clear();
             float radius = GameSettings.Instance.zombieRadius;
@@ -105,7 +109,15 @@ namespace AulaZero
                 var size = new Vector3(item.Size.x + radius * 2f, item.Size.y + radius * 2f, height + 0.4f);
                 sources.Add(Block(Matrix4x4.TRS(center, item.Transform.rotation, Vector3.one), size));
             }
-            int cells = useScan ? AddScanObstacles(sources, radius) : 0;
+            // Las columnas sueltas llegan como paredes interiores: planos, no muebles
+            foreach (var anchor in RoomModel.Room.Anchors)
+            {
+                if (!anchor.HasAnyLabel(MRUKAnchor.SceneLabels.INNER_WALL_FACE) || anchor.PlaneRect is not { } face) continue;
+                var center = anchor.transform.TransformPoint(face.center);
+                sources.Add(Block(Matrix4x4.TRS(center, anchor.transform.rotation, Vector3.one),
+                                  new Vector3(face.width + radius * 2f, face.height + 0.4f, radius * 2f)));
+            }
+            int cells = scan != Scan.None ? AddScanObstacles(sources, radius, scan == Scan.Tall) : 0;
 
             var bounds = RoomModel.Room.GetRoomBounds();
             bounds.Expand(2f);
@@ -132,8 +144,8 @@ namespace AulaZero
             return new Mesh { vertices = vertices, triangles = triangles };
         }
 
-        /// <summary>Marca como ocupadas las celdas del suelo que tienen malla encima, a la altura del cuerpo.</summary>
-        static int AddScanObstacles(List<NavMeshBuildSource> sources, float radius)
+        /// <summary>Marca como ocupadas las celdas del suelo que tienen malla encima, a la altura del cuerpo. Con tallOnly, solo si sigue más arriba.</summary>
+        static int AddScanObstacles(List<NavMeshBuildSource> sources, float radius, bool tallOnly)
         {
             var mesh = RoomModel.ScanMesh;
             var toWorld = RoomModel.Room.GlobalMeshAnchor.transform.localToWorldMatrix;
@@ -141,19 +153,22 @@ namespace AulaZero
             for (int i = 0; i < vertices.Length; i++) vertices[i] = toWorld.MultiplyPoint3x4(vertices[i]);
 
             var samples = new Dictionary<Vector2Int, int>();
+            var tall = new HashSet<Vector2Int>();
+            float tallLow = RoomModel.FloorY + TallFrom, tallHigh = RoomModel.FloorY + Mathf.Min(TallTo, RoomModel.CeilingHeight - 0.3f);
             var triangles = mesh.triangles;
-            float low = RoomModel.FloorY + LowestObstacle, high = RoomModel.FloorY + HighestObstacle;
+            float low = RoomModel.FloorY + LowestObstacle, high = RoomModel.FloorY + HighestObstacle, top = tallOnly ? tallHigh : high;
             for (int i = 0; i < triangles.Length; i += 3)
             {
                 Vector3 a = vertices[triangles[i]], ab = vertices[triangles[i + 1]] - a, ac = vertices[triangles[i + 2]] - a;
-                if (Mathf.Max(a.y, a.y + ab.y, a.y + ac.y) < low || Mathf.Min(a.y, a.y + ab.y, a.y + ac.y) > high) continue;
+                if (Mathf.Max(a.y, a.y + ab.y, a.y + ac.y) < low || Mathf.Min(a.y, a.y + ab.y, a.y + ac.y) > top) continue;
                 int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(ab.magnitude, ac.magnitude) / (Cell * 0.5f)), 1, 100);
                 for (int u = 0; u <= steps; u++)
                 for (int v = 0; v <= steps - u; v++)
                 {
                     var point = a + ab * ((float)u / steps) + ac * ((float)v / steps);
-                    if (point.y < low || point.y > high) continue;
                     var cell = new Vector2Int(Mathf.FloorToInt(point.x / Cell), Mathf.FloorToInt(point.z / Cell));
+                    if (tallOnly && point.y > tallLow && point.y < tallHigh) tall.Add(cell);
+                    if (point.y < low || point.y > high) continue;
                     samples[cell] = samples.TryGetValue(cell, out int count) ? count + 1 : 1;
                 }
             }
@@ -162,7 +177,7 @@ namespace AulaZero
             var size = new Vector3(Cell + radius * 2f, 0.8f, Cell + radius * 2f);
             foreach (var pair in samples)
             {
-                if (pair.Value < MinSamplesPerCell) continue;
+                if (pair.Value < MinSamplesPerCell || (tallOnly && !tall.Contains(pair.Key))) continue;
                 var center = new Vector3((pair.Key.x + 0.5f) * Cell, RoomModel.FloorY, (pair.Key.y + 0.5f) * Cell);
                 sources.Add(Block(Matrix4x4.Translate(center), size));
                 occupied++;
@@ -185,6 +200,26 @@ namespace AulaZero
         /// <summary>Se puede ir andando desde ahí hasta el jugador (o hasta lo más cerca que deje la sala).</summary>
         public static bool ReachesPlayer(Vector3 from) =>
             TryNearest(Player.FloorPosition, 2f, out var target) && IsConnected(from, target);
+
+        /// <summary>
+        /// A dónde ir para llegar al jugador desde from. Si lo más cercano a él queda al otro lado de una columna o
+        /// encerrado entre muebles, busca alrededor el punto más próximo al que sí se puede llegar.
+        /// </summary>
+        public static bool TryTarget(Vector3 from, out Vector3 target)
+        {
+            var player = Player.FloorPosition;
+            bool any = TryNearest(player, 2f, out target);
+            if (any && IsConnected(from, target)) return true;
+            for (float away = 0.7f; away < 2.2f; away += 0.45f)
+            for (int i = 0; i < 10; i++)
+            {
+                var point = player + Quaternion.Euler(0f, i * 36f, 0f) * Vector3.forward * away;
+                if (!TryNearest(point, 0.2f, out var near) || !IsConnected(from, near)) continue;
+                target = near;
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>Hay camino andando entre dos puntos transitables.</summary>
         public static bool IsConnected(Vector3 from, Vector3 target) =>

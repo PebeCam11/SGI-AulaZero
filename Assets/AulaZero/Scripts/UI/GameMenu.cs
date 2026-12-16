@@ -7,7 +7,7 @@ namespace AulaZero
     /// Menú de la muñeca. Se abre de tres formas: mirándose la palma izquierda (no con el puño), y entonces se cierra
     /// solo al girar la muñeca; tocando con el índice derecho el rótulo MENÚ de la muñeca izquierda, o con el botón de la
     /// pantalla de inicio, y entonces se queda fijo delante hasta cerrarlo. Se pulsa con un pellizco de la derecha. Mientras está
-    /// abierto el juego está en pausa. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar; cada opción cambia GameSettings y dura hasta salir de Play.
+    /// abierto el juego está en pausa, salvo que se elija lo contrario. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar; cada opción cambia GameSettings y dura hasta salir de Play.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public class GameMenu : MonoBehaviour
@@ -19,7 +19,7 @@ namespace AulaZero
         const float StayFace = 0.35f;        // abierto, basta con que la palma mire más o menos a la cara
         const float OpenFace = 0.5f;         // cuánto tiene que mirar la palma a la cara para abrirlo
         const float TouchSeconds = 0.08f;
-        const float LostDegrees = 55f, LostDistance = 1.3f; // fijo: si el jugador se aleja tanto, vuelve delante
+        const float LostDegrees = 38f, LostDistance = 0.9f; // fijo: si el jugador anda o se gira tanto, va detrás de él
         const float PinchWaitSeconds = 0.5f; // si la derecha está pulsando, espera esto más antes de cerrarse
 
         static readonly string[] s_Tabs = { "Modo", "Zombis", "Gore", "Poderes", "Depurar" };
@@ -35,7 +35,7 @@ namespace AulaZero
         Transform m_Page;
         int m_Tab;
         float m_RowY, m_PalmTime, m_AwayTime, m_TouchTime, m_LostTime;
-        bool m_Fixed, m_Touched, m_WaitPalm;
+        bool m_Following, m_Fixed, m_Touched, m_WaitPalm;
         Transform m_Badge;
         TextMesh m_BadgeText;
         Material m_BadgeColor;
@@ -100,7 +100,7 @@ namespace AulaZero
             Number("Descanso (s)", () => settings.restSeconds, v => settings.restSeconds = v, 2f, 2f, 60f, "0");
             Number("Dificultad inicial", () => settings.startDifficulty, v => settings.startDifficulty = Mathf.RoundToInt(v), 1f, 1f, 10f, "0");
             Number("Volumen (%)", () => settings.volume * 100f, v => settings.volume = v / 100f, 10f, 0f, 100f, "0");
-            // Con el menú abierto ya está todo parado: esto decide qué pasa después
+            Choice("Con el menú abierto", () => settings.menuPauses ? "Todo se para" : "El juego sigue", () => settings.menuPauses = !settings.menuPauses);
             Choice("Al cerrar el menú", () => director.PausedByPlayer ? "Sigue en pausa" : "Sigue el juego", () => director.SetPaused(!director.PausedByPlayer));
             Buttons(("Reiniciar partida", () => Leave(director.Restart)), ("Valores iniciales", () =>
             {
@@ -113,6 +113,7 @@ namespace AulaZero
             // Dos filas de tipos: encendidos, los que aparecen
             for (int row = 0; row < settings.zombieTypes.Length; row += 3) TypeButtons(row, Mathf.Min(3, settings.zombieTypes.Length - row));
             Choice("Tipos en las oleadas", () => settings.typesByWave ? "Cada vez más" : "Todos", () => settings.typesByWave = !settings.typesByWave);
+            Choice("Portales según te mueves", () => settings.portalsFollow ? "Cambian" : "Fijos", () => settings.portalsFollow = !settings.portalsFollow);
             Number("Zombis a la vez", () => settings.maxZombies, v => settings.maxZombies = Mathf.RoundToInt(v), 1f, 1f, 12f, "0");
             Number("Segundos entre zombis", () => settings.zombieInterval, v => settings.zombieInterval = v, 0.5f, 0.5f, 15f, "0.0");
             Number("Velocidad (m/s)", () => settings.zombieSpeed, v => settings.zombieSpeed = v, 0.1f, 0.2f, 2f, "0.0");
@@ -126,8 +127,8 @@ namespace AulaZero
             {
                 0 => "Sin sangre: se deshacen en ceniza",
                 1 => "Pocas gotas; las manchas se borran solas",
-                2 => "Salpicaduras; se limpia en cada oleada",
-                _ => "Chorros, charcos y manchas permanentes"
+                2 => "Chorros y trozos; se limpia en cada oleada",
+                _ => "Miembros, charcos y manchas permanentes"
             });
             Choice("Color de la sangre", () => settings.bloodColor switch
             {
@@ -264,7 +265,15 @@ namespace AulaZero
                 var way = m_Panel.Root.position - head.position;
                 bool lost = way.magnitude > LostDistance || Vector3.Angle(way, head.forward) > LostDegrees;
                 m_LostTime = lost ? m_LostTime + dt : 0f;
-                if (m_LostTime > 0.6f) PlaceInFront();
+                if (m_LostTime > 0.25f) m_Following = true;
+                if (m_Following)
+                {
+                    // Va con el jugador sin saltos y se queda quieto al alcanzarlo, para poder apuntar
+                    var front = FrontPoint();
+                    m_Panel.Root.position = Vector3.Lerp(m_Panel.Root.position, front, 1f - Mathf.Exp(-7f * dt));
+                    WorldText.Face(m_Panel.Root, head.position);
+                    if (Vector3.Distance(m_Panel.Root.position, front) < 0.03f) m_Following = false;
+                }
                 m_Panel.Tick(Hand.Right, settings.menuMagnet);
                 return;
             }
@@ -344,11 +353,17 @@ namespace AulaZero
         void PlaceInFront()
         {
             m_LostTime = 0f;
+            m_Following = false;
+            m_Panel.Root.position = FrontPoint();
+            WorldText.Face(m_Panel.Root, Camera.main.transform.position);
+        }
+
+        static Vector3 FrontPoint()
+        {
             var head = Camera.main.transform;
             var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
             if (forward.sqrMagnitude < 0.01f) forward = head.up;
-            m_Panel.Root.position = head.position + forward.normalized * GameSettings.Instance.menuDistance + Vector3.down * 0.06f;
-            WorldText.Face(m_Panel.Root, head.position);
+            return head.position + forward.normalized * GameSettings.Instance.menuDistance + Vector3.down * 0.06f;
         }
 
         /// <summary>Encima de la mano izquierda, para que no la tape, siguiéndola con suavidad.</summary>

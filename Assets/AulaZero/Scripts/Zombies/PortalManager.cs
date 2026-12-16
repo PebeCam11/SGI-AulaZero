@@ -27,6 +27,7 @@ namespace AulaZero
         Material m_PointerMaterial;
         float m_PinchTime, m_PalmTime, m_SuppressedUntil, m_NextPalm;
         bool m_Open = true, m_PalmUsed;
+        Vector3 m_Around;   // dónde estaba el jugador al repartir los automáticos
 
         /// <summary>Falso mientras el jugador los tiene todos cerrados, o un momento después del ataque definitivo.</summary>
         public bool AreOpen => m_Open && Time.time >= m_SuppressedUntil;
@@ -79,6 +80,28 @@ namespace AulaZero
             Remove(p => p.Kind == PortalKind.Wall);
             if (GameSettings.Instance.farFirstRound) AddFarthest();
             AddAutomatic();
+            m_Around = Player.FloorPosition;
+        }
+
+        /// <summary>
+        /// El jugador ha cambiado de sitio: los automáticos que le quedan cerca, y uno más, pasan a otra pared. Los que
+        /// están avisando o abiertos no se tocan, ni tampoco nada si el jugador ha puesto los suyos.
+        /// </summary>
+        void FollowPlayer()
+        {
+            var settings = GameSettings.Instance;
+            if (!settings.portalsFollow || !GameDirector.IsRunning || !AreOpen || HasPlaced ||
+                Flat(Player.FloorPosition - m_Around).magnitude < settings.portalFollowDistance) return;
+            m_Around = Player.FloorPosition;
+            Remove(p => p.Kind == PortalKind.Wall && !p.IsBusy && Away(p.Exit) < settings.zombieMinSpawnDistance);
+            var rest = m_Portals.FindAll(p => p.Kind == PortalKind.Wall && !p.IsBusy);
+            if (rest.Count > 1)
+            {
+                var one = rest[Random.Range(0, rest.Count)];
+                Remove(p => p == one);
+            }
+            if (GameDirector.IsFirstRound) AddFarthest();
+            AddAutomatic();
         }
 
         static float Away(Vector3 point) => Flat(point - Player.FloorPosition).magnitude;
@@ -114,7 +137,15 @@ namespace AulaZero
         /// <summary>Portales en las paredes, repartidos, hasta llegar a los que pide GameSettings.</summary>
         void AddAutomatic()
         {
+            // Primero los que no quedan al lado del jugador; si no bastan, cualquiera
+            float near = GameSettings.Instance.zombieMinSpawnDistance;
             var spots = WallSpots();
+            AddFrom(spots.FindAll(s => Away(s.position) >= near));
+            AddFrom(spots);
+        }
+
+        void AddFrom(List<(Vector3 position, Vector3 normal)> spots)
+        {
             for (int i = spots.Count; i > 0 && m_Portals.Count < GameSettings.Instance.autoPortals; i--)
             {
                 int pick = Random.Range(0, i);
@@ -273,6 +304,7 @@ namespace AulaZero
         void Update()
         {
             bool playing = RoomNavMesh.IsReady && Powers.Allowed && !ChargedBeam.IsCharging;
+            if (playing) FollowPlayer();
             UpdatePlacing(playing);
             UpdatePalm(playing);
         }

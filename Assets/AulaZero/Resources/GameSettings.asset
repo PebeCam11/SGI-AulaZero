@@ -31,7 +31,7 @@ MonoBehaviour:
   farStartSeconds: 30
   farPortalMargin: 0.5
   farPortalShare: 0.7
-  zombieStuckSeconds: 8
+  zombieStuckSeconds: 1.5
   zombieCeilingRatio: 0.55
   zombieMinHeight: 0.9
   zombieMaxHeight: 1.6
@@ -133,6 +133,8 @@ MonoBehaviour:
   comboSeconds: 3
   maxCombo: 5
   autoPortals: 4
+  portalsFollow: 1
+  portalFollowDistance: 1.5
   portalWarningSeconds: 1.5
   portalOpenSeconds: 3
   palmCloseSeconds: 6
@@ -141,10 +143,12 @@ MonoBehaviour:
   placePortalSeconds: 0.7
   palmUpSeconds: 1
   occlusion: 2
-  gore: 2
+  gore: 3
   bloodColor: 0
   lowGoreStainSeconds: 10
-  maxStains: 60
+  maxStains: 120
+  maxChunks: 40
+  chunkSeconds: 20
   ceilingDripSeconds: 10
   shotDamage: 25
   aimAssistDegrees: 8
@@ -190,6 +194,7 @@ MonoBehaviour:
   recoilMaxMove: 0.12
   noHandsSeconds: 12
   showHandPose: 0
+  menuPauses: 1
   menuPalmSeconds: 0.8
   menuCloseSeconds: 0.35
   menuTouch: 0.04

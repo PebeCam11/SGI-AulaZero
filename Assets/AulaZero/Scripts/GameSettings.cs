@@ -85,8 +85,8 @@ namespace AulaZero
         [Range(0f, 3f)] public float farPortalMargin = 0.5f;
         [Tooltip("Si los más lejanos están ocupados, valen los que estén al menos a esta parte de su distancia.")]
         [Range(0f, 1f)] public float farPortalShare = 0.7f;
-        [Tooltip("Segundos sin acercarse al jugador tras los que un zombi deja su ruta y va derecho.")]
-        [Range(2f, 30f)] public float zombieStuckSeconds = 8f;
+        [Tooltip("Segundos casi sin moverse tras los que un zombi busca otro camino.")]
+        [Range(0.5f, 10f)] public float zombieStuckSeconds = 1.5f;
 
         [Header("Zombis · cuerpo")]
         [Tooltip("Altura del zombi respecto a la del techo.")]
@@ -188,6 +188,10 @@ namespace AulaZero
         [Header("Portales")]
         [Tooltip("Portales en total que se buscan al detectar la sala, con las puertas y ventanas.")]
         [Range(0, 10)] public int autoPortals = 4;
+        [Tooltip("Al moverse el jugador por la sala, los portales automáticos cambian de sitio.")]
+        public bool portalsFollow = true;
+        [Tooltip("Metros que tiene que moverse para que cambien.")]
+        [Range(0.5f, 5f)] public float portalFollowDistance = 1.5f;
         [Tooltip("Segundos de aviso (grieta, luz y gruñido) antes de abrirse.")]
         [Range(0.5f, 6f)] public float portalWarningSeconds = 1.5f;
         [Range(1f, 10f)] public float portalOpenSeconds = 3f;
@@ -208,12 +212,16 @@ namespace AulaZero
 
         [Header("Gore")]
         [Tooltip("0 ceniza, sin sangre; 1 poca y se borra sola; 2 normal, se borra en cada oleada; 3 mucha y permanente.")]
-        [Range(0, 3)] public int gore = 2;
+        [Range(0, 3)] public int gore = 3;
         public BloodColor bloodColor = BloodColor.Red;
         [Tooltip("Segundos que duran las manchas con el nivel 1.")]
         [Range(1f, 60f)] public float lowGoreStainSeconds = 10f;
         [Tooltip("Manchas a la vez; al pasarse desaparecen las más antiguas.")]
-        [Range(10, 200)] public int maxStains = 60;
+        [Range(10, 200)] public int maxStains = 120;
+        [Tooltip("Trozos que quedan por el suelo a la vez, con los niveles 2 y 3.")]
+        [Range(0, 80)] public int maxChunks = 40;
+        [Tooltip("Segundos que duran los trozos.")]
+        [Range(1f, 120f)] public float chunkSeconds = 20f;
         [Tooltip("Segundos que gotea una mancha del techo.")]
         [Range(0f, 60f)] public float ceilingDripSeconds = 10f;
 
@@ -315,6 +323,8 @@ namespace AulaZero
         public bool showHandPose;
 
         [Header("Menú de la muñeca")]
+        [Tooltip("Con el menú abierto se paran los zombis y el tiempo. Si no, se puede cambiar todo con la partida en marcha.")]
+        public bool menuPauses = true;
         [Tooltip("Segundos mirándose la palma izquierda para abrirlo.")]
         [Range(0.05f, 3f)] public float menuPalmSeconds = 0.3f;
         [Tooltip("Segundos de espera antes de cerrarlo al girar la muñeca.")]
@@ -351,7 +361,7 @@ namespace AulaZero
         public static Color ColorOf(BloodColor color) => color switch
         {
             BloodColor.Green => new Color(0.12f, 0.42f, 0.03f, 0.95f), BloodColor.Purple => new Color(0.32f, 0.04f, 0.45f, 0.95f),
-            _ => new Color(0.42f, 0.01f, 0.015f, 0.95f)
+            _ => new Color(0.5f, 0.005f, 0.01f, 0.97f)
         };
 
         static GameSettings s_Instance;

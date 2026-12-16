@@ -64,7 +64,8 @@ namespace AulaZero
             float best = 3.5f, radius = GameSettings.Instance.zombieRadius;
             foreach (var item in RoomModel.Furniture)
             {
-                if (item.Center.y + item.Size.z * 0.5f - RoomModel.FloorY < 0.55f) continue;
+                // Detrás de algo muy alto, como una columna, no asoma nada y parece que se ha quedado atascado
+                if (item.Center.y + item.Size.z * 0.5f - RoomModel.FloorY is < 0.55f or > 1.5f) continue;
                 var away = item.Center - head;
                 away.y = 0f;
                 away.Normalize();

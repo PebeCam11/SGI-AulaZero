@@ -28,7 +28,7 @@ namespace AulaZero
 
         public static bool IsRunning => s_Instance != null && s_Instance.Phase is GamePhase.Playing or GamePhase.Rest;
         /// <summary>En pausa: la ha pedido el jugador o está el menú abierto. Zombis, portales y tiempo se paran.</summary>
-        public static bool IsPaused => IsRunning && (s_Instance.PausedByPlayer || GameMenu.IsOpen);
+        public static bool IsPaused => IsRunning && (s_Instance.PausedByPlayer || (GameMenu.IsOpen && GameSettings.Instance.menuPauses));
         public static float SpeedFactor => s_Instance == null ? 1f : 1f + (s_Instance.Level - 1) * GameSettings.Instance.speedPerLevel;
         public static float HealthFactor => s_Instance == null ? 1f : 1f + (s_Instance.Level - 1) * GameSettings.Instance.healthPerLevel;
         /// <summary>Los saltadores ya saltan los muebles.</summary>

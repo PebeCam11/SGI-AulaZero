@@ -30,6 +30,10 @@ namespace AulaZero
         const float RouteSeconds = 0.3f;     // cada cuánto se recalcula la ruta
         const float OverFurniture = 0.6f;    // lo que se estira si un mueble no le deja acercarse más
         const float CrouchSeconds = 0.5f, LandSeconds = 0.4f;
+        const float SightHeight = 1.4f;      // por encima de las mesas: lo que tape ahí es una columna o una pared
+        const float PassSeconds = 2.5f;      // atascado con otros zombis, los atraviesa durante ese tiempo
+        const float LostSeconds = 10f;       // sin ruta y sin acercarse, atraviesa lo que haya: la oleada tiene que poder acabar
+        const float TrailStep = 0.45f;       // herido, deja una gota de sangre cada tantos metros
         const float GazeDegrees = 12f, HideNearest = 2.5f, HideFarthest = 7f;
 
         [Header("Aspecto")]
@@ -46,6 +50,8 @@ namespace AulaZero
         static readonly int s_Clip = Shader.PropertyToID("_ClipPlane");
         static readonly int s_Outline = Shader.PropertyToID("_OutlineColor");
         static readonly int s_Dissolve = Shader.PropertyToID("_Dissolve");
+        static readonly int s_Blood = Shader.PropertyToID("_Blood");
+        static readonly int s_BloodColor = Shader.PropertyToID("_BloodColor");
         static readonly Vector4 s_NoClip = new(0f, 0f, 0f, 1f);
 
         static readonly Color s_BossColor = new(1f, 0.1f, 0.05f);
@@ -62,6 +68,9 @@ namespace AulaZero
             new(0.21f, 0.27f, 0.43f), new(0.35f, 0.28f, 0.20f), new(0.27f, 0.27f, 0.27f), new(0.27f, 0.30f, 0.20f),
         };
 
+        // Rumbos que prueba, por orden, cuando va sin ruta y se encuentra algo delante
+        static readonly float[] s_Detours = { 0f, 30f, -30f, 60f, -60f, 90f, -90f, 125f, -125f };
+
         static readonly List<Zombie> s_Active = new();
 
         ZombieAnimator m_Animator;
@@ -73,7 +82,9 @@ namespace AulaZero
         Action<Zombie> m_Finished;
         float m_StateTime, m_SpeedFactor, m_Flash, m_NextRoute, m_NextAttack, m_Reach, m_NextMoan;
         Vector3 m_EmergeFrom, m_EmergeTo;
-        float m_Closest, m_LastProgress;
+        float m_Closest, m_LastProgress, m_LastMove, m_PassUntil, m_NextSight, m_Detour, m_Side, m_Trail;
+        bool m_Sees, m_AsCloseAsPossible;
+        Vector3 m_Checkpoint;
         Crossing m_Crossing;
         readonly Vector3[] m_ClimbPath = new Vector3[4];
         int m_ClimbStep;
@@ -224,6 +235,11 @@ namespace AulaZero
             m_NextHide = Time.time + Random.Range(1f, 3f);
             m_NextMoan = Time.time + Random.Range(2f, 6f);
             m_Agent.enabled = false;
+            // Más finos que su margen con los muebles y con distinta prioridad: en un paso estrecho, uno cede
+            m_Agent.radius = settings.zombieRadius * 0.8f;
+            m_Agent.avoidancePriority = Random.Range(20, 80);
+            m_Side = Random.value < 0.5f ? 1f : -1f;
+            m_PassUntil = m_Trail = 0f;
             m_Collider.enabled = true;
             // El reptante va tumbado a lo largo de su dirección
             m_Collider.direction = Crawls ? 2 : 1;
@@ -241,6 +257,10 @@ namespace AulaZero
             m_Block.SetVector(s_Clip, s_NoClip);
             m_Block.SetFloat(s_Flash, 0f);
             m_Block.SetFloat(s_Dissolve, 0f);
+            m_Block.SetFloat(s_Blood, 0f);
+            var blood = GameSettings.ColorOf(settings.bloodColor);
+            blood.a = Random.value;   // semilla: cada uno se mancha por un sitio
+            m_Block.SetColor(s_BloodColor, blood);
             ShowBlock();
             gameObject.SetActive(true);
             if (!IsBoss) return;
@@ -257,13 +277,41 @@ namespace AulaZero
             Health -= info.amount;
             m_Flash = 1f;
             Blood.Hit(info.point, info.direction, Health <= 0f);
+            int gore = GameSettings.Instance.gore;
+            m_Block.SetFloat(s_Blood, gore == 0 ? 0f : Mathf.Clamp01(1f - Health / MaxHealth) * (0.3f + 0.23f * gore));
             if (Health > 0f)
             {
+                if (gore > 1) Blood.Bleed(torso.transform, transform.InverseTransformPoint(info.point), transform, 0.5f, 0.5f);
                 if (!IsBoss) m_Animator.Hit();   // al jefe no lo frenan los golpes
                 return;
             }
-            Die(GameSettings.Instance.gore == 0);
+            if (gore > 1) TearApart(info, gore);
+            Die(gore == 0);
             Killed?.Invoke(this, info);
+        }
+
+        /// <summary>Al morir: si el golpe da en la cabeza, revienta; si no, con el gore al máximo puede perder un brazo.</summary>
+        void TearApart(DamageInfo info, int gore)
+        {
+            var flesh = renderers[0].sharedMaterial;
+            bool headshot = Vector3.Distance(info.point, head.transform.position) < 0.28f * Height;
+            if (headshot || (gore == 3 && Random.value < 0.3f))
+            {
+                var neck = head.transform.position;
+                m_Animator.Lose(m_Animator.head);
+                Blood.Chunks(neck, info.direction, gore == 3 ? 9 : 5, flesh);
+                Blood.Bleed(m_Animator.torso, transform.InverseTransformPoint(neck), transform, 1.8f, 1.6f);
+            }
+            else
+            {
+                Blood.Chunks(info.point, info.direction, gore == 3 ? 6 : 3, flesh);
+                Blood.Bleed(m_Animator.torso, transform.InverseTransformPoint(info.point), transform, 1.4f, 1f);
+            }
+            if (gore < 3 || Random.value > 0.6f) return;
+            var arm = Random.value < 0.5f ? m_Animator.forearmL : m_Animator.forearmR;
+            Blood.Limb(arm, info.direction, m_Block);
+            m_Animator.Lose(arm);
+            Blood.Bleed(arm, Vector3.zero, arm, 1.2f, 0.8f);
         }
 
         void Die(bool ash)
@@ -345,7 +393,8 @@ namespace AulaZero
             Enter(ZombieState.Walking);
             m_NextRoute = 0f;
             m_Closest = float.MaxValue;
-            m_LastProgress = Time.time;
+            m_LastProgress = m_LastMove = Time.time;
+            m_Checkpoint = transform.position;
             m_GoingToCross = m_GoingToHide = false;
             if (!RoomNavMesh.IsReady || !RoomNavMesh.TryNearest(transform.position, 0.6f, out var start)) return;
             m_Agent.enabled = true;
@@ -358,14 +407,19 @@ namespace AulaZero
             var toPlayer = Player.FloorPosition - transform.position;
             float distance = Flat(toPlayer).magnitude;
             Vector3 position;
-            bool arrived = distance <= settings.zombieStopDistance;
+            // Con una columna en medio aún no ha llegado: tiene que rodearla
+            bool arrived = distance <= settings.zombieStopDistance && (!m_Agent.enabled || SeesPlayer());
+            bool routeEnded = false;
             if (distance < m_Closest - 0.2f) (m_Closest, m_LastProgress) = (distance, Time.time);
-            else if (m_Agent.enabled && Time.time - m_LastProgress > settings.zombieStuckSeconds)
+            float step = Mathf.Min(0.25f, Speed * 0.35f * settings.zombieStuckSeconds);
+            if (Flat(transform.position - m_Checkpoint).magnitude > step) (m_Checkpoint, m_LastMove) = (transform.position, Time.time);
+            else if (m_Agent.enabled && Time.time - m_LastMove > settings.zombieStuckSeconds) Unstick();
+            if (m_PassUntil > 0f && Time.time > m_PassUntil)
             {
-                // Atascado, ocuparía el sitio de otro: va derecho al jugador
-                m_Agent.enabled = false;
-                m_GoingToCross = m_GoingToHide = false;
+                m_PassUntil = 0f;
+                m_Agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
             }
+            Trail();
 
             if (m_Agent.enabled && m_Agent.isOnNavMesh)
             {
@@ -376,7 +430,7 @@ namespace AulaZero
                 }
                 m_Agent.speed = Speed * m_Animator.Gait;
                 position = m_Agent.nextPosition;
-                bool routeEnded = m_Agent.hasPath && !m_Agent.pathPending && m_Agent.remainingDistance < 0.15f;
+                routeEnded = m_Agent.hasPath && !m_Agent.pathPending && m_Agent.remainingDistance < 0.15f;
                 if (m_GoingToCross && Flat(m_Crossing.takeoff - position).magnitude < 0.2f)
                 {
                     StartCrossing();
@@ -396,13 +450,24 @@ namespace AulaZero
                 else if (routeEnded && !arrived && !m_GoingToCross)
                 {
                     if (distance <= settings.zombieAttackRange + OverFurniture) arrived = true;
-                    else m_Agent.enabled = false;   // sin camino hasta el jugador: va derecho
+                    else m_Agent.enabled = false;   // sin camino hasta el jugador: va sin ruta
                 }
                 Turn(m_Agent.desiredVelocity.sqrMagnitude > 0.01f ? m_Agent.desiredVelocity : toPlayer);
             }
             else
             {
-                Turn(toPlayer);
+                if (Time.time >= m_NextRoute)
+                {
+                    m_NextRoute = Time.time + RouteSeconds;
+                    // En cuanto haya camino, vuelve a él
+                    if (RoomNavMesh.IsReady && RoomNavMesh.TryNearest(transform.position, 0.4f, out var start) && RoomNavMesh.TryTarget(start, out _))
+                    {
+                        StartWalking();
+                        return;
+                    }
+                    m_Detour = Time.time - m_LastProgress > LostSeconds ? 0f : FindDetour(toPlayer);
+                }
+                Turn(Quaternion.Euler(0f, m_Detour, 0f) * toPlayer);
                 position = transform.position + transform.forward * (Speed * m_Animator.Gait * Time.deltaTime);
             }
             position.y = RoomModel.FloorY;
@@ -410,9 +475,61 @@ namespace AulaZero
 
             if (!arrived) return;
             Enter(ZombieState.Attacking);
+            m_AsCloseAsPossible = routeEnded || !m_Agent.enabled;
             m_Reach = Mathf.Max(settings.zombieAttackRange, distance) + 0.1f;   // margen para no alternar andar y atacar
             m_NextAttack = settings.zombieAttackInterval * 0.5f;
             if (m_Agent.enabled && m_Agent.isOnNavMesh) m_Agent.ResetPath();
+        }
+
+        /// <summary>Nada alto entre el zombi y el jugador. Se comprueba unas pocas veces por segundo.</summary>
+        bool SeesPlayer()
+        {
+            if (Time.time < m_NextSight) return m_Sees;
+            m_NextSight = Time.time + RouteSeconds;
+            var from = new Vector3(transform.position.x, RoomModel.FloorY + SightHeight, transform.position.z);
+            var way = Flat(Player.FloorPosition - from);
+            return m_Sees = way.magnitude < 0.2f || !RoomHit.TryCast(new Ray(from, way), way.magnitude - 0.1f, out _);
+        }
+
+        /// <summary>No avanza: deja de esquivar a los demás un momento, olvida el mueble que iba a cruzar y busca la ruta otra vez.</summary>
+        void Unstick()
+        {
+            m_LastMove = Time.time;
+            m_PassUntil = Time.time + PassSeconds;
+            m_Agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
+            m_GoingToCross = m_GoingToHide = false;
+            m_NextCross = m_NextHide = Time.time + 4f;
+            m_NextRoute = 0f;
+            if (RoomNavMesh.TryNearest(transform.position, 0.6f, out var free)) m_Agent.Warp(free);
+        }
+
+        /// <summary>Sin ruta, giro (grados) respecto a la línea recta que lleva al primer rumbo despejado.</summary>
+        float FindDetour(Vector3 toPlayer)
+        {
+            var way = Flat(toPlayer).normalized;
+            float radius = GameSettings.Instance.zombieRadius;
+            foreach (float angle in s_Detours)
+            {
+                var direction = Quaternion.Euler(0f, angle * m_Side, 0f) * way;
+                var side = Vector3.Cross(Vector3.up, direction) * radius;
+                var from = new Vector3(transform.position.x, RoomModel.FloorY, transform.position.z);
+                if (RoomHit.TryCast(new Ray(from + Vector3.up * 0.4f, direction), 0.6f, out _) ||
+                    RoomHit.TryCast(new Ray(from + Vector3.up + side, direction), 0.6f, out _) ||
+                    RoomHit.TryCast(new Ray(from + Vector3.up - side, direction), 0.6f, out _)) continue;
+                if (angle != 0f) m_Side *= Mathf.Sign(angle);   // sigue rodeando por el mismo lado
+                return angle == 0f ? 0f : Mathf.Abs(angle) * m_Side;
+            }
+            return 0f;
+        }
+
+        /// <summary>Malherido, va dejando un rastro de sangre.</summary>
+        void Trail()
+        {
+            if (GameSettings.Instance.gore < 2 || Health > MaxHealth * 0.65f) return;
+            m_Trail += Speed * Time.deltaTime;
+            if (m_Trail < TrailStep) return;
+            m_Trail = 0f;
+            Blood.Drip(transform.position + Vector3.up * 0.3f + Random.insideUnitSphere * 0.12f);
         }
 
         /// <summary>Elige a dónde va: a cruzar un mueble, a esconderse o hasta el jugador.</summary>
@@ -435,7 +552,8 @@ namespace AulaZero
                 m_CrossUntil = Time.time + 1f + 1.5f * Flat(m_Crossing.takeoff - transform.position).magnitude / Speed;
                 m_Agent.SetDestination(m_Crossing.takeoff);
             }
-            else if (RoomNavMesh.TryNearest(Player.FloorPosition, 2f, out var target)) m_Agent.SetDestination(target);
+            else if (RoomNavMesh.TryTarget(transform.position, out var target)) m_Agent.SetDestination(target);
+            else m_Agent.enabled = false;   // encerrado: va sin ruta, esquivando lo que encuentre
         }
 
         /// <summary>Si el jugador lo mira desde media distancia, puede ir a agacharse detrás de un mueble.</summary>
@@ -447,7 +565,7 @@ namespace AulaZero
             m_NextHide = Time.time + 4f;
             if (Random.value >= GameSettings.Instance.hideChance) return false;
             if (!FurniturePaths.TryHide(transform.position, eyes.position, out m_HideSpot)) return false;
-            m_NextHide = Time.time + 10f;
+            m_NextHide = Time.time + 20f;
             m_GoingToHide = true;
             m_GoingToCross = false;
             m_Agent.SetDestination(m_HideSpot);
@@ -532,7 +650,7 @@ namespace AulaZero
             var settings = GameSettings.Instance;
             var toPlayer = Player.FloorPosition - transform.position;
             Turn(toPlayer);
-            if (Flat(toPlayer).magnitude > m_Reach)
+            if (Flat(toPlayer).magnitude > m_Reach || (!m_AsCloseAsPossible && !SeesPlayer()))
             {
                 StartWalking();
                 return;

@@ -36,8 +36,12 @@ namespace AulaZero
         public void Hit() => m_Hit = 1f;
         public void Strike() => m_Strike = 1f;
 
+        /// <summary>Pierde una parte del cuerpo, hasta que se vuelva a usar el zombi.</summary>
+        public void Lose(Transform part) => part.localScale = Vector3.zero;
+
         public void Restart()
         {
+            head.localScale = forearmL.localScale = forearmR.localScale = Vector3.one;
             m_Phase = Random.value * Mathf.PI * 2f;
             m_Speed = m_Hit = m_Strike = 0f;
             m_LastPosition = transform.position;
