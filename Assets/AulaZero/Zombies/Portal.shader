@@ -1,5 +1,5 @@
 // Portal: resplandor que late y grieta al avisar, y remolino oscuro al abrirse.
-// _Square: 0 hueco ovalado, 1 rectangular (puerta o ventana), 2 solo resplandor redondo (suelo).
+// _Square: 0 hueco ovalado, 1 rectangular (puerta), 2 solo resplandor redondo (suelo).
 Shader "AulaZero/Portal"
 {
     Properties
@@ -10,6 +10,7 @@ Shader "AulaZero/Portal"
         _Warning ("Aviso", Range(0, 1)) = 1
         _Square ("Forma", Range(0, 2)) = 0
         _Idle ("Marcado sin abrir", Range(0, 1)) = 0
+        _Ground ("Altura del suelo: por debajo no se dibuja", Float) = -1000
     }
     SubShader
     {
@@ -28,9 +29,10 @@ Shader "AulaZero/Portal"
 
             half4 _Color, _WarningColor;
             half _Open, _Warning, _Square, _Idle;
+            float _Ground;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct v2f { float4 pos : SV_POSITION; float2 p : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            struct v2f { float4 pos : SV_POSITION; float2 p : TEXCOORD0; float height : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
 
             v2f vert(appdata v)
             {
@@ -41,6 +43,7 @@ Shader "AulaZero/Portal"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 // Solo la profundidad se acerca 12 cm: la malla escaneada sobresale a veces de la pared
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.height = world.y - _Ground;
                 float3 toCamera = _WorldSpaceCameraPos - world;
                 float4 near = mul(UNITY_MATRIX_VP, float4(world + toCamera * (0.12 / max(length(toCamera), 0.24)), 1));
                 o.pos.z = near.z / near.w * o.pos.w;
@@ -59,6 +62,7 @@ Shader "AulaZero/Portal"
 
             half4 frag(v2f i) : SV_Target
             {
+                clip(i.height);
                 float2 p = i.p;
                 float pulse = 0.65 + 0.35 * sin(_Time.y * 9);
                 half3 tint = lerp(_WarningColor.rgb, _Color.rgb, _Open);

@@ -57,7 +57,7 @@ namespace AulaZero
         /// <summary>Pide un zombi. Devuelve false si ahora no puede salir por ningún sitio.</summary>
         public bool Request(ZombieOrder order)
         {
-            if (portals.TryPick(out var portal))
+            if (order.boss ? portals.TryPickFarthest(out var portal) : portals.TryPick(out portal))
             {
                 Coming++;
                 BossComing |= order.boss;
@@ -70,7 +70,7 @@ namespace AulaZero
                 });
                 return true;
             }
-            if (portals.Count > 0 || !TryFindFloor(out var position)) return false;
+            if (portals.Count > 0 || !TryFindFloor(order.boss, out var position)) return false;
             SpawnAt(order, position);
             return true;
         }
@@ -85,9 +85,9 @@ namespace AulaZero
 
         /// <summary>
         /// Punto del suelo libre, si es posible con camino hasta el jugador. Prefiere los lejanos y delante del
-        /// jugador, para verlos salir.
+        /// jugador, para verlos salir; para el jefe final solo cuenta la distancia.
         /// </summary>
-        static bool TryFindFloor(out Vector3 best)
+        static bool TryFindFloor(bool boss, out Vector3 best)
         {
             var head = Camera.main.transform;
             float bestScore = float.NegativeInfinity;
@@ -100,7 +100,7 @@ namespace AulaZero
                 point.y = RoomModel.FloorY;
                 var away = point - Player.FloorPosition;
                 // Si en la sala no cabe la distancia mínima, vale el punto más lejano
-                float score = away.magnitude + Vector3.Dot(away.normalized, head.forward) -
+                float score = away.magnitude + (boss ? 0f : Vector3.Dot(away.normalized, head.forward)) -
                               (away.magnitude < GameSettings.Instance.zombieMinSpawnDistance ? 100f : 0f) -
                               (RoomNavMesh.IsReady && !RoomNavMesh.ReachesPlayer(point) ? 1000f : 0f);
                 if (score > bestScore) (best, bestScore) = (point, score);

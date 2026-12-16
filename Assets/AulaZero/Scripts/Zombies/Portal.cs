@@ -20,6 +20,7 @@ namespace AulaZero
         static readonly int s_Warning = Shader.PropertyToID("_Warning");
         static readonly int s_Square = Shader.PropertyToID("_Square");
         static readonly int s_Idle = Shader.PropertyToID("_Idle");
+        static readonly int s_Ground = Shader.PropertyToID("_Ground");
 
         MaterialPropertyBlock m_Block;
         MeshRenderer m_Wall, m_Floor;
@@ -31,7 +32,7 @@ namespace AulaZero
         public static event Action<Portal> PortalOpening;
 
         public PortalKind Kind { get; private set; }
-        /// <summary>Punto de la pared por donde pisa el zombi al salir (en una ventana, el alféizar).</summary>
+        /// <summary>Punto del suelo, al pie de la pared, por donde pisa el zombi al salir.</summary>
         public Vector3 Base => transform.position;
         public Vector3 Normal => transform.forward;
         /// <summary>Punto del suelo, ya dentro de la sala, donde echa a andar.</summary>
@@ -51,8 +52,11 @@ namespace AulaZero
             portal.Exit = exit;
             portal.m_Block = new MaterialPropertyBlock();
             // Las caras de un Quad miran hacia -Z
-            portal.m_Wall = portal.Quad("Hueco", material, size * Halo);
-            portal.m_Wall.transform.localPosition = new Vector3(0f, size.y * 0.5f, Forward);
+            // Un óvalo solo tocaría el suelo con la punta: se hunde una parte, que no se dibuja, y apoya con la base ancha
+            float sunk = kind == PortalKind.Door ? 0f : GameSettings.Instance.portalSunk;
+            float height = size.y / (1f - sunk);
+            portal.m_Wall = portal.Quad("Hueco", material, new Vector2(size.x, height) * Halo);
+            portal.m_Wall.transform.localPosition = new Vector3(0f, size.y - height * 0.5f, Forward);
             portal.m_Wall.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             portal.m_Floor = portal.Quad("Luz en el suelo", material, new Vector2(size.x * 2f, 1.4f));
             portal.m_Floor.transform.SetPositionAndRotation(
@@ -143,13 +147,15 @@ namespace AulaZero
             float warning = m_Stage == Stage.Warning ? Mathf.Clamp01(m_Time / GameSettings.Instance.portalWarningSeconds) : open;
             m_Block.SetFloat(s_Open, open);
             m_Block.SetFloat(s_Warning, warning);
-            m_Block.SetFloat(s_Square, Kind is PortalKind.Door or PortalKind.Window ? 1f : 0f);
+            m_Block.SetFloat(s_Square, Kind == PortalKind.Door ? 1f : 0f);
             // Los colocados a mano se distinguen siempre; los demás no se ven hasta que avisan
             m_Block.SetFloat(s_Idle, Kind == PortalKind.Placed ? 1f : 0f);
+            m_Block.SetFloat(s_Ground, RoomModel.FloorY);
             m_Wall.SetPropertyBlock(m_Block);
             m_Wall.enabled = IsBusy || Kind == PortalKind.Placed;
 
             m_Block.SetFloat(s_Square, 2f);   // resplandor redondo
+            m_Block.SetFloat(s_Ground, -1000f);
             m_Floor.SetPropertyBlock(m_Block);
             m_Floor.enabled = IsBusy;
         }

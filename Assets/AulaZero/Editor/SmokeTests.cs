@@ -163,7 +163,7 @@ namespace AulaZero.EditorTests
             Settings.zombieDamage = 0f;
             Settings.hideChance = 0f;
             HandSimulator.HoldBeam = HandSimulator.HoldShield = HandSimulator.HoldUltimate = HandSimulator.Click = false;
-            HandSimulator.AimAt = null;
+            HandSimulator.AimAt = HandSimulator.TouchAt = null;
             HandSimulator.SetPosture(true, Posture.Relaxed);
             HandSimulator.SetPosture(false, Posture.Pistol);
             Settings.NotifyChanged();
@@ -250,6 +250,7 @@ namespace AulaZero.EditorTests
             Check("planos y muebles", RoomModel.Floor != null && RoomModel.Furniture.Any(), $"{RoomModel.Surfaces.Count}");
             Check("rutas", RoomNavMesh.IsReady);
             Check("portales", Portals.Count > 0, Portals.Count);
+            Check("todos a ras de suelo", Portals.Portals.All(p => Mathf.Abs(p.Base.y - RoomModel.FloorY) < 0.01f));
             Check("oclusión", Object.FindAnyObjectByType<Occlusion>().OccluderCount > 0);
             Settings.roomView = RoomViewMode.Hidden;
             Settings.NotifyChanged();
@@ -390,10 +391,19 @@ namespace AulaZero.EditorTests
             while (until.MoveNext()) yield return 0f;
             Check("siguiente oleada, más difícil", Director.Wave == 2 && !GameDirector.IsFirstRound && GameDirector.SpeedFactor > 1f && GameDirector.HealthFactor > 1f);
 
+            float bossAway = 0f, bossLimit = 0f;
+            Action<Portal> watchBoss = p =>
+            {
+                // El jefe es el único zombi de la oleada que se pide mientras está pendiente
+                if (bossAway == 0f) (bossAway, bossLimit) = (Away(p), Portals.Portals.Max(Away));
+            };
+            Portal.PortalOpening += watchBoss;
             until = Until(() => Zombie.Active.Any(z => z.IsBoss && z.State == ZombieState.Walking), 15f);
             while (until.MoveNext()) yield return 0f;
             var boss = Zombie.Active.FirstOrDefault(z => z.IsBoss);
+            Portal.PortalOpening -= watchBoss;
             Check("llega el jefe final", boss != null);
+            Check("el jefe sale lo más lejos posible", bossAway > 0f && bossAway > bossLimit - 0.01f, $"a {bossAway:0.0} m; el portal más lejano, a {bossLimit:0.0} m");
             if (boss != null)
             {
                 float normal = Settings.zombieTypes[0].health * GameDirector.HealthFactor;
@@ -726,6 +736,34 @@ namespace AulaZero.EditorTests
             wait = Real(Settings.menuPalmSeconds + 0.4f);
             while (wait.MoveNext()) yield return 0f;
             Check("con el puño no se abre", !GameMenu.IsOpen);
+            // Con el rótulo de la muñeca, sin gesto
+            HandSimulator.SetPosture(true, Posture.Relaxed);
+            wait = Real(0.3f);
+            while (wait.MoveNext()) yield return 0f;
+            Check("el rótulo MENÚ está en la muñeca", menu.BadgePosition.HasValue);
+            foreach (bool open in new[] { true, false })
+            {
+                HandSimulator.TouchAt = menu.BadgePosition;
+                wait = Real(0.6f);
+                while (wait.MoveNext()) yield return 0f;
+                Check(open ? "tocarlo abre el menú, una sola vez" : "volver a tocarlo lo cierra", GameMenu.IsOpen == open);
+                HandSimulator.TouchAt = null;
+                wait = Real(0.6f);
+                while (wait.MoveNext()) yield return 0f;
+                if (open) Check("y se queda abierto sin mirar la palma", GameMenu.IsOpen);
+            }
+            GameMenu.OpenInFront();
+            yield return 0f;
+            menu.Panel.TryFind("CERRAR", out var close);
+            HandSimulator.AimAt = close;
+            wait = Real(0.3f);
+            while (wait.MoveNext()) yield return 0f;
+            HandSimulator.Click = true;
+            wait = Real(0.2f);
+            while (wait.MoveNext()) yield return 0f;
+            HandSimulator.Click = false;
+            Check("el botón CERRAR lo cierra", !GameMenu.IsOpen);
+            HandSimulator.AimAt = null;
             HandSimulator.SetPosture(true, Posture.PalmToFace);
             wait = Real(Settings.menuPalmSeconds + 0.4f);
             while (wait.MoveNext()) yield return 0f;

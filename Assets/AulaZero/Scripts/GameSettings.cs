@@ -166,6 +166,8 @@ namespace AulaZero
         [Tooltip("Segundos de aviso (grieta, luz y gruñido) antes de abrirse.")]
         [Range(0.5f, 6f)] public float portalWarningSeconds = 2f;
         [Range(1f, 10f)] public float portalOpenSeconds = 3f;
+        [Tooltip("Parte del óvalo que queda bajo el suelo. Más, base más ancha y pegada al suelo.")]
+        [Range(0f, 0.45f)] public float portalSunk = 0.25f;
         [Tooltip("Segundos de pinza apuntando a una pared para poner un portal.")]
         [Range(0.2f, 3f)] public float placePortalSeconds = 0.7f;
         [Tooltip("Segundos con la palma al cielo para cerrar o abrir todos.")]
@@ -283,6 +285,10 @@ namespace AulaZero
         [Range(0.05f, 3f)] public float menuPalmSeconds = 0.3f;
         [Tooltip("Segundos de espera antes de cerrarlo al girar la muñeca.")]
         [Range(0f, 2f)] public float menuCloseSeconds = 0.35f;
+        [Tooltip("Distancia (m) del índice derecho al rótulo MENÚ de la muñeca para abrirlo o cerrarlo.")]
+        [Range(0.02f, 0.1f)] public float menuTouch = 0.04f;
+        [Tooltip("Distancia (m) a la que se queda el menú abierto tocando el rótulo o desde el inicio.")]
+        [Range(0.35f, 1.5f)] public float menuDistance = 0.55f;
         [Tooltip("Distancia (m) a la que un botón atrae el pellizco.")]
         [Range(0f, 0.1f)] public float menuMagnet = 0.035f;
 

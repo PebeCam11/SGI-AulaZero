@@ -22,7 +22,7 @@ namespace AulaZero
         public Material material;
 
         readonly List<Portal> m_Portals = new();
-        Portal m_Last;
+        Portal m_Last, m_ForBoss;
         LineRenderer m_Pointer;
         Material m_PointerMaterial;
         float m_PinchTime, m_PalmTime, m_SuppressedUntil;
@@ -65,10 +65,9 @@ namespace AulaZero
 
         void AddOpening(RoomSurface surface, PortalKind kind)
         {
-            float bottom = Mathf.Max(surface.Center.y - surface.Size.y * 0.5f, RoomModel.FloorY);
-            if (kind == PortalKind.Door) bottom = RoomModel.FloorY;
-            var position = new Vector3(surface.Center.x, bottom, surface.Center.z);
-            TryAdd(kind, position, surface.Normal, new Vector2(surface.Size.x, surface.Center.y + surface.Size.y * 0.5f - bottom));
+            // El de una ventana se abre en la pared, debajo de ella: todos salen a ras de suelo
+            float top = surface.Center.y + surface.Size.y * 0.5f - RoomModel.FloorY;
+            TryAdd(kind, surface.Center, surface.Normal, kind == PortalKind.Door ? new Vector2(surface.Size.x, top) : WallSize);
         }
 
         /// <summary>Al empezar la partida, reparte de nuevo los automáticos con uno lo más lejos posible del jugador.</summary>
@@ -83,11 +82,15 @@ namespace AulaZero
         static float Away(Vector3 point) => Flat(point - Player.FloorPosition).magnitude;
 
         /// <summary>Uno en la pared más lejana, si ninguna puerta ni ventana está ya así de lejos.</summary>
-        void AddFarthest()
+        Portal AddFarthest()
         {
             float enough = m_Portals.Count > 0 ? m_Portals.Max(p => Away(p.Exit)) + GameSettings.Instance.farPortalMargin : 0f;
             foreach (var (position, normal) in WallSpots().OrderByDescending(s => Away(s.position + s.normal * ExitDistance)))
-                if (Away(position + normal * ExitDistance) <= enough || TryAdd(PortalKind.Wall, position, normal, WallSize)) return;
+            {
+                if (Away(position + normal * ExitDistance) <= enough) return null;
+                if (TryAdd(PortalKind.Wall, position, normal, WallSize)) return m_Portals[^1];
+            }
+            return null;
         }
 
         static List<(Vector3 position, Vector3 normal)> WallSpots()
@@ -167,6 +170,25 @@ namespace AulaZero
             portal = free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
             if (portal != null) m_Last = portal;
             return portal != null;
+        }
+
+        /// <summary>
+        /// El más lejano del jugador, esté donde esté ahora, para el jefe final. Si ninguno queda bastante lejos abre
+        /// uno nuevo, aunque el jugador haya colocado los suyos.
+        /// </summary>
+        public bool TryPickFarthest(out Portal portal)
+        {
+            portal = null;
+            if (!AreOpen || m_Portals.Count == 0) return false;
+            if (m_ForBoss != null)
+            {
+                if (m_ForBoss.IsBusy) return false;
+                Remove(p => p == m_ForBoss);
+            }
+            m_ForBoss = AddFarthest();
+            var farthest = m_Portals.OrderByDescending(p => Away(p.Exit)).First();
+            if (farthest.IsBusy) return false;   // se espera a que quede libre
+            return portal = m_Last = farthest;
         }
 
         public void SetOpen(bool open)

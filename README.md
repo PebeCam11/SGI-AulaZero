@@ -27,13 +27,15 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 | Juntar las dos manos abiertas, palmas hacia delante, y empujar | Rayo cargado: atraviesa a varios zombis | Mantener C y soltar |
 | Puño izquierdo levantado delante, sin la palma al cielo | Escudo: para los golpes de frente; la derecha sigue libre | Mantener G |
 | Con la barra llena, puño con la palma al cielo y abrir la mano | Ataque definitivo: explosión que limpia la sala | Mantener U y soltar |
-| Mirarse la palma izquierda (no el puño) | Abre el menú; se pulsa con un pellizco de la derecha y se cierra al girar la muñeca | Tab y clic |
+| **Tocar con el índice derecho el rótulo MENÚ de la muñeca izquierda** (mano izquierda relajada o abierta) | Abre el menú y lo deja fijo delante. Se cierra con *CERRAR* o tocando otra vez el rótulo | Botón MENÚ del inicio |
+| Mirarse la palma izquierda (no el puño) | Abre el menú encima de la mano; se cierra al girar la muñeca | Tab y clic |
+| Apuntar a una opción del menú y pellizcar con la derecha | La pulsa | Clic |
 | Apuntar a una pared y mantener la pinza, 0,7 s | Pone un portal; sobre uno ya puesto, lo quita | Tecla 4, apuntar y mantener el clic |
 | Palma abierta al cielo, 1 s | Cierra o abre todos los portales | Tecla 6 |
 
 Más teclas sin gafas: WASD y botón derecho del ratón para moverse y mirar; Intro pulsa el primer botón del panel; M cambia la malla (oculta, suave, completa, con nombres); 1 a 6, posturas de la mano derecha (con Mayús, de la izquierda).
 
-**Partida.** *Libre*: zombis sin fin y, al caer, se reaparece. *Oleadas*: 30 s cada una, con descanso, cada vez más difíciles; cada 3 llega el jefe final (×10 de vida, 1000 puntos) y desde la 4 los saltadores saltan los muebles. En la primera oleada, y en los primeros 30 s del modo libre, los zombis salen solo por los portales más lejanos. Los puntos suben con el combo y se guarda el récord.
+**Partida.** *Libre*: zombis sin fin y, al caer, se reaparece. *Oleadas*: 30 s cada una, con descanso, cada vez más difíciles; cada 3 llega el jefe final (×10 de vida, 1000 puntos), siempre por el punto más lejano del jugador, y desde la 4 los saltadores saltan los muebles. En la primera oleada, y en los primeros 30 s del modo libre, los zombis salen solo por los portales más lejanos. Los puntos suben con el combo y se guarda el récord.
 
 **Zombis:** caminante (verde, rodea los muebles), trepador (naranja, se sube), saltador (rojo, los salta) y reptante (violeta, a ras de suelo). A veces se esconden detrás de un mueble. Si algo real los tapa se ve su silueta, y de cerca se transparentan.
 

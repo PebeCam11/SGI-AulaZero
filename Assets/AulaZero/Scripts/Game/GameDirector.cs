@@ -89,12 +89,13 @@ namespace AulaZero
                 m_Start.AddValue(root, RoomModel.Summary, new Vector2(0f, 0.18f), TextAnchor.MiddleCenter, 0.03f).color = new Color(0.6f, 1f, 0.85f);
                 m_Start.AddText(root, XRReady
                     ? "Pistola con la mano y golpe hacia arriba: disparar · Junta las manos y empuja: rayo\n" +
-                      "Puño izquierdo delante: escudo · Puño al cielo y ábrelo: definitivo\nMírate la palma izquierda: menú"
+                      "Puño izquierdo delante: escudo · Puño al cielo y ábrelo: definitivo\nMenú: toca MENÚ en tu muñeca izquierda, o mírate la palma"
                     : "Clic: disparar · C: rayo · G: escudo · U: definitivo\nTab: menú · M: malla · WASD y botón derecho: moverse",
                     new Vector2(0f, 0.01f), TextAnchor.MiddleCenter, 0.024f);
                 m_Start.AddText(root, "Apunta con la mano derecha y pellizca", new Vector2(0f, -0.11f), TextAnchor.MiddleCenter, 0.028f);
-                m_Start.AddButton(root, new Rect(-0.49f, -0.36f, 0.47f, 0.18f), "MODO LIBRE", () => Begin(GameMode.Free), null, null, 0.045f);
-                m_Start.AddButton(root, new Rect(0.02f, -0.36f, 0.47f, 0.18f), "OLEADAS", () => Begin(GameMode.Waves), null, null, 0.045f);
+                m_Start.AddButton(root, new Rect(-0.495f, -0.36f, 0.32f, 0.18f), "MODO LIBRE", () => Begin(GameMode.Free), null, null, 0.036f);
+                m_Start.AddButton(root, new Rect(-0.16f, -0.36f, 0.32f, 0.18f), "OLEADAS", () => Begin(GameMode.Waves), null, null, 0.036f);
+                m_Start.AddButton(root, new Rect(0.175f, -0.36f, 0.32f, 0.18f), "MENÚ", GameMenu.OpenInFront, null, null, 0.036f);
             }
             Phase = GamePhase.Start;
             m_Start.IsVisible = true;

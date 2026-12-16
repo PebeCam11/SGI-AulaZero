@@ -95,6 +95,7 @@ MonoBehaviour:
   autoPortals: 4
   portalWarningSeconds: 2
   portalOpenSeconds: 3
+  portalSunk: 0.25
   placePortalSeconds: 0.7
   palmUpSeconds: 1
   occlusion: 2
@@ -147,6 +148,8 @@ MonoBehaviour:
   showHandPose: 0
   menuPalmSeconds: 0.8
   menuCloseSeconds: 0.35
+  menuTouch: 0.04
+  menuDistance: 0.55
   menuMagnet: 0.035
   testScan: 2
   testRoom: 9

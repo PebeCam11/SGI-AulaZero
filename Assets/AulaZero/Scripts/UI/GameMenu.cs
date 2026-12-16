@@ -4,8 +4,9 @@ using UnityEngine;
 namespace AulaZero
 {
     /// <summary>
-    /// Menú de la muñeca: se abre al mirarse la palma izquierda (no con el puño) y se pulsa con un pellizco de la mano
-    /// derecha. Se cierra solo, poco después de girar la muñeca. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar;
+    /// Menú de la muñeca. Se abre de tres formas: mirándose la palma izquierda (no con el puño), y entonces se cierra
+    /// solo al girar la muñeca; tocando con el índice derecho el rótulo MENÚ de la muñeca izquierda, o con el botón de la
+    /// pantalla de inicio, y entonces se queda fijo delante hasta cerrarlo. Se pulsa con un pellizco de la derecha. Cinco pestañas: Modo, Zombis, Gore, Poderes y Depurar;
     /// cada opción cambia GameSettings y dura hasta salir de Play.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -16,10 +17,14 @@ namespace AulaZero
         const float Height = TabHeight + Rows * RowHeight + Padding * 3f;
         const float AboveHand = 0.05f;
         const float StayFace = 0.35f;        // abierto, basta con que la palma mire más o menos a la cara
+        const float OpenFace = 0.5f;         // cuánto tiene que mirar la palma a la cara para abrirlo
+        const float TouchSeconds = 0.08f;
+        const float LostDegrees = 55f, LostDistance = 1.3f; // fijo: si el jugador se aleja tanto, vuelve delante
         const float PinchWaitSeconds = 0.5f; // si la derecha está pulsando, espera esto más antes de cerrarse
 
         static readonly string[] s_Tabs = { "Modo", "Zombis", "Gore", "Poderes", "Depurar" };
         static float s_BlockedUntil;
+        static GameMenu s_Instance;
 
         public GameDirector director;
         public PortalManager portals;
@@ -29,20 +34,36 @@ namespace AulaZero
         UiPanel m_Panel;
         Transform m_Page;
         int m_Tab;
-        float m_RowY, m_PalmTime, m_AwayTime;
+        float m_RowY, m_PalmTime, m_AwayTime, m_TouchTime, m_LostTime;
+        bool m_Fixed, m_Touched, m_WaitPalm;
+        Transform m_Badge;
+        TextMesh m_BadgeText;
+        Material m_BadgeColor;
 
         public static bool IsOpen { get; private set; }
         /// <summary>Con el menú abierto o recién cerrado, los gestos no son poderes.</summary>
         public static bool BlocksPowers => IsOpen || Time.unscaledTime < s_BlockedUntil;
         public UiPanel Panel => m_Panel;
+        /// <summary>Rótulo de la muñeca, o null si no está a la vista.</summary>
+        public Vector3? BadgePosition => m_Badge != null && m_Badge.gameObject.activeSelf ? m_Badge.position : null;
 
         /// <summary>También después de elegir en otro panel: el pellizco no debe hacer nada más.</summary>
         public static void BlockPowers() => s_BlockedUntil = Time.unscaledTime + GameSettings.Instance.powersAfterMenuSeconds;
 
         void Awake()
         {
+            s_Instance = this;
             IsOpen = false;
             s_BlockedUntil = 0f;
+            m_Badge = new GameObject("Rótulo del menú").transform;
+            m_Badge.SetParent(transform, false);
+            var back = WorldText.CreateBackground("Fondo", m_Badge, Color.black, 7);
+            back.transform.localScale = new Vector3(0.075f, 0.026f, 1f);
+            m_BadgeColor = back.sharedMaterial;
+            m_BadgeText = WorldText.Create("Texto", m_Badge, 0.015f);
+            m_BadgeText.transform.localPosition = Vector3.back * 0.001f;
+            m_BadgeText.GetComponent<MeshRenderer>().sortingOrder = 8;
+            m_Badge.gameObject.SetActive(false);
         }
 
         void OnDisable()
@@ -59,6 +80,8 @@ namespace AulaZero
         {
             var settings = GameSettings.Instance;
             m_Panel = new UiPanel("Panel del menú", transform, new Vector2(Width, Height), 20);
+            // Por encima de las pestañas, a la derecha
+            m_Panel.AddButton(m_Panel.Root, new Rect(Width * 0.5f - 0.1f, Height * 0.5f + 0.004f, 0.1f, 0.03f), "CERRAR", Close, null, null, 0.014f);
             float tabWidth = (Width - Padding * 2f) / s_Tabs.Length;
             for (int i = 0; i < s_Tabs.Length; i++)
             {
@@ -205,12 +228,31 @@ namespace AulaZero
             var hand = Hand.Left;
             float dt = Time.unscaledDeltaTime;
             var settings = GameSettings.Instance;
+            // Con las dos manos juntas o el ataque definitivo en la mano no se abre
+            bool free = RoomModel.IsReady && hand.State.tracked && !ChargedBeam.IsCharging && !Ultimate.UsesPalmUp;
+            if (UpdateBadge(free && hand.Pose is not (HandPose.Fist or HandPose.Pistol), dt))
+            {
+                if (IsOpen) Close(); else Open(true);
+                return;
+            }
             if (!IsOpen)
             {
-                // Con las dos manos juntas o el ataque definitivo en la mano no se abre
-                bool looking = RoomModel.IsReady && hand.PalmToFace && !ChargedBeam.IsCharging && !Ultimate.UsesPalmUp;
-                m_PalmTime = looking ? m_PalmTime + dt : 0f;
-                if (m_PalmTime >= settings.menuPalmSeconds) Open();
+                // Vale la mano floja o con los dedos juntos, siempre que mire más a la cara que al cielo
+                bool looking = free && hand.Pose is HandPose.Open or HandPose.Relaxed or HandPose.Pinch &&
+                               hand.Face > OpenFace && hand.Face >= hand.Up;
+                m_WaitPalm &= looking;   // recién cerrado, hay que bajar la palma antes de volver a abrirlo así
+                m_PalmTime = looking && !m_WaitPalm ? m_PalmTime + dt : 0f;
+                if (m_PalmTime >= settings.menuPalmSeconds) Open(false);
+                return;
+            }
+            if (m_Fixed)
+            {
+                var head = Camera.main.transform;
+                var way = m_Panel.Root.position - head.position;
+                bool lost = way.magnitude > LostDistance || Vector3.Angle(way, head.forward) > LostDegrees;
+                m_LostTime = lost ? m_LostTime + dt : 0f;
+                if (m_LostTime > 0.6f) PlaceInFront();
+                m_Panel.Tick(Hand.Right, settings.menuMagnet);
                 return;
             }
 
@@ -226,13 +268,46 @@ namespace AulaZero
             m_Panel.Tick(Hand.Right, settings.menuMagnet);
         }
 
-        void Open()
+        /// <summary>Lo abre fijo delante del jugador, sin gesto.</summary>
+        public static void OpenInFront()
+        {
+            if (!IsOpen) s_Instance.Open(true);
+        }
+
+        /// <summary>Coloca el rótulo en la muñeca y devuelve true cuando el índice derecho lo toca.</summary>
+        bool UpdateBadge(bool visible, float dt)
+        {
+            m_Badge.gameObject.SetActive(visible);
+            if (!visible)
+            {
+                m_TouchTime = 0f;
+                m_Touched = false;
+                return false;
+            }
+            m_Badge.position = Hand.Left.State.wrist + Vector3.up * 0.04f;   // debajo de las barras
+            WorldText.Face(m_Badge, Camera.main.transform.position);
+            m_BadgeText.text = IsOpen ? "CERRAR" : "MENÚ";
+
+            var right = Hand.Right;
+            float reach = GameSettings.Instance.menuTouch * (m_Touched ? 1.5f : 1f);
+            bool touching = right.State.tracked && right.Pose != HandPose.Fist &&
+                            Vector3.Distance(right.State.indexTip, m_Badge.position) < reach;
+            m_BadgeColor.color = touching ? new Color(0.7f, 0.4f, 1f, 1f) : new Color(0.35f, 0.2f, 0.65f, 0.95f);
+            m_TouchTime = touching ? m_TouchTime + dt : 0f;
+            if (!touching) m_Touched = false;
+            if (m_Touched || m_TouchTime < TouchSeconds) return false;
+            return m_Touched = true;
+        }
+
+        void Open(bool inFront)
         {
             if (m_Panel == null) Build();
             IsOpen = true;
+            m_Fixed = inFront;
+            m_LostTime = 0f;
             m_AwayTime = 0f;
             m_Panel.IsVisible = true;
-            Place(1f);
+            if (inFront) PlaceInFront(); else Place(1f);
             Sfx.Play(Sound.Click, m_Panel.Root.position, 0.6f);
         }
 
@@ -240,9 +315,20 @@ namespace AulaZero
         {
             IsOpen = false;
             m_PalmTime = 0f;
+            m_WaitPalm = true;
             m_Panel.IsVisible = false;
             BlockPowers();
             Sfx.Play(Sound.Click, m_Panel.Root.position, 0.4f);
+        }
+
+        void PlaceInFront()
+        {
+            m_LostTime = 0f;
+            var head = Camera.main.transform;
+            var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+            if (forward.sqrMagnitude < 0.01f) forward = head.up;
+            m_Panel.Root.position = head.position + forward.normalized * GameSettings.Instance.menuDistance + Vector3.down * 0.06f;
+            WorldText.Face(m_Panel.Root, head.position);
         }
 
         /// <summary>Encima de la mano izquierda, para que no la tape, siguiéndola con suavidad.</summary>

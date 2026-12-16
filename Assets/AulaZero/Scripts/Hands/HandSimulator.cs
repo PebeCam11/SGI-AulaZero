@@ -31,6 +31,8 @@ namespace AulaZero
         /// <summary>Punto del mundo al que apunta la mano derecha en las pruebas, en lugar del ratón.</summary>
         public static Vector3? AimAt;
         public static bool Click;
+        /// <summary>Punto que toca el índice derecho en las pruebas.</summary>
+        public static Vector3? TouchAt;
 
         public Material material;
         readonly View[] m_Views = new View[2];
@@ -46,7 +48,7 @@ namespace AulaZero
             (s_Postures[0], s_Postures[1]) = (Posture.Relaxed, Posture.Pistol);
             (s_PushTime, s_OpenTime, s_WasHolding, s_WasFistUp) = (10f, 10f, false, false);
             HoldBeam = HoldShield = HoldUltimate = Click = false;
-            AimAt = null;
+            AimAt = TouchAt = null;
         }
 
         void OnDisable() => s_States[0] = s_States[1] = default;
@@ -144,7 +146,7 @@ namespace AulaZero
                 wrist = palm - direction * 0.08f,
                 palm = palm,
                 palmNormal = normal,
-                indexTip = palm + direction * 0.12f,
+                indexTip = !left && TouchAt.HasValue ? TouchAt.Value : palm + direction * 0.12f,
                 indexDirection = direction,
                 index = index, middle = rest, ring = rest, little = rest,
                 systemPinch = pinch ? 1f : 0f,
