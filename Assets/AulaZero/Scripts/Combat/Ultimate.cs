@@ -5,7 +5,7 @@ namespace AulaZero
 {
     /// <summary>
     /// Ataque definitivo: la barra se llena con el tiempo y con cada zombi eliminado. Llena, se cierra el puño con la
-    /// palma al cielo, la energía crece encima y al abrir la mano explota: elimina a los zombis de alrededor, quema la
+    /// palma al cielo, la energía crece encima y al abrir la mano explota: elimina a los zombis de toda el aula, quema la
     /// sala y cierra los portales unos segundos.
     /// </summary>
     public class Ultimate : MonoBehaviour
@@ -22,6 +22,7 @@ namespace AulaZero
         Hand m_Hand;
         float m_Held, m_Armed, m_Blast = -1f;
         Vector3 m_Center;
+        float m_Reach;
         bool m_Exploding;
 
         public static Ultimate Instance { get; private set; }
@@ -107,11 +108,14 @@ namespace AulaZero
             Charge = m_Held = m_Armed = 0f;
             m_Blast = 0f;
             m_Center = Player.FloorPosition;
+            // Alcanza a todos, estén donde estén; el dibujo llega a la esquina más lejana
+            var room = RoomModel.Room.GetRoomBounds();
+            m_Reach = Vector3.Distance(m_Center, room.center) + room.extents.magnitude;
             m_Exploding = true;
             foreach (var zombie in new List<Zombie>(Zombie.Active))
             {
                 var way = zombie.transform.position - m_Center;
-                if (!zombie.IsAlive || way.magnitude > settings.ultimateRadius) continue;
+                if (!zombie.IsAlive) continue;
                 float damage = zombie.IsBoss ? zombie.MaxHealth * settings.ultimateBossShare : zombie.Health + 1f;
                 Powers.Damage(zombie, damage, zombie.AimPoint(0), (way + Vector3.up * 0.3f).normalized);
             }
@@ -120,7 +124,7 @@ namespace AulaZero
             for (int i = 0; i < Scorches; i++)
             {
                 var way = Quaternion.Euler(Random.Range(-25f, 35f), i * 360f / Scorches, 0f) * Vector3.forward;
-                Blood.Scorch(new Ray(m_Center + Vector3.up, way), Random.Range(0.35f, 0.75f), settings.ultimateRadius);
+                Blood.Scorch(new Ray(m_Center + Vector3.up, way), Random.Range(0.35f, 0.75f), m_Reach);
             }
             Sfx.Play(Sound.Explosion, m_Center + Vector3.up);
         }
@@ -129,7 +133,7 @@ namespace AulaZero
         {
             if (m_Blast < 0f) return;
             m_Blast += Time.deltaTime;
-            float t = m_Blast / BlastSeconds, radius = GameSettings.Instance.ultimateRadius * (1f - (1f - t) * (1f - t));
+            float t = m_Blast / BlastSeconds, radius = m_Reach * (1f - (1f - t) * (1f - t));
             float power = Mathf.Clamp01(1f - t);
             m_Wave.Transform.position = m_Center + Vector3.up;
             m_Wave.Transform.localScale = Vector3.one * (radius * 2f);

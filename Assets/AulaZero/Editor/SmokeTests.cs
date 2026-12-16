@@ -367,12 +367,15 @@ namespace AulaZero.EditorTests
             {
                 opened++;
                 closest = Mathf.Min(closest, Away(p));
-                if (Away(p) < Portals.Portals.Max(Away) - Settings.farPortalMargin) near++;
+                if (Away(p) < Portals.Portals.Max(Away) * Settings.farPortalShare - 0.01f) near++;
             };
             Portal.PortalOpening += listen;
             float end = Time.time + 60f;
+            float gap = 0f, longest = 0f;
             while (Director.Phase == GamePhase.Playing && Time.time < end)
             {
+                gap = Zombie.AliveCount + Spawner.Coming == 0 && Director.SecondsLeft > 0f ? gap + FrameSeconds : 0f;
+                longest = Mathf.Max(longest, gap);
                 arrows = Mathf.Max(arrows, hud.ArrowCount);
                 seen = Mathf.Max(seen, Zombie.AliveCount);
                 if (seen > 1 && Director.Kills < 2)
@@ -382,6 +385,7 @@ namespace AulaZero.EditorTests
                 yield return 0f;
             }
             Portal.PortalOpening -= listen;
+            Check("sin ratos vacíos en la oleada", longest <= Settings.firstZombieDelay + 0.2f, $"{longest:0.0} s como mucho");
             Check("en la primera oleada salen lejos", opened > 1 && near == 0, $"{opened} zombis desde {closest:0.0} m; portales entre {nearest:0.0} y {farthest:0.0} m");
             Check("marcador a la vista", hud.IsVisible && hud.Title != "", hud.Title.Replace("\n", " "));
             Check("flechas hacia los portales", arrows > 0, arrows);
@@ -544,12 +548,16 @@ namespace AulaZero.EditorTests
             var boss = Spawn(ZombieType.Walker, Player.FloorPosition + way * Mathf.Min(3f, free - 0.4f), true);
             yield return 1f;
             Check("sin la barra llena no hay definitivo", near.IsAlive);
+            // Otro fuera de la sala: más lejos que cualquier rincón
+            var corner = Spawn(ZombieType.Walker, Player.FloorPosition - way * 12f);
+            float cornerAway = Vector3.Distance(Player.FloorPosition, corner.transform.position);
             Ultimate.Instance.Add(1f);
             HandSimulator.HoldUltimate = true;
             yield return 0.8f;
             Check("el puño al cielo lo prepara, sin explotar", near.IsAlive && Ultimate.UsesPalmUp);
             HandSimulator.HoldUltimate = false;
             yield return 0.4f;
+            Check("alcanza también a los más lejanos", !corner.IsAlive, $"a {cornerAway:0.0} m");
             Check("abrir la mano limpia la sala", !near.IsAlive && Ultimate.Instance.Charge < 0.1f, near.State);
             Check("al jefe solo lo hiere", boss.IsAlive && boss.Health < boss.MaxHealth, boss.Health);
             Check("cierra los portales", !Portals.AreOpen);

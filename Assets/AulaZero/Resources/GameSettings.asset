@@ -24,12 +24,14 @@ MonoBehaviour:
   debugEdgeAlpha: 0.9
   debugLabelHeight: 0.06
   maxZombies: 3
-  firstZombieDelay: 6
-  zombieInterval: 4
+  firstZombieDelay: 1.5
+  zombieInterval: 2.5
   zombieMinSpawnDistance: 2.5
   farFirstRound: 1
   farStartSeconds: 30
   farPortalMargin: 0.5
+  farPortalShare: 0.7
+  zombieStuckSeconds: 8
   zombieCeilingRatio: 0.55
   zombieMinHeight: 0.9
   zombieMaxHeight: 1.6
@@ -84,7 +86,7 @@ MonoBehaviour:
   respawnSeconds: 5
   gameMode: 1
   waveSeconds: 30
-  restSeconds: 8
+  restSeconds: 5
   startDifficulty: 1
   spawnRatePerLevel: 0.25
   speedPerLevel: 0.08
@@ -93,8 +95,10 @@ MonoBehaviour:
   comboSeconds: 3
   maxCombo: 5
   autoPortals: 4
-  portalWarningSeconds: 2
+  portalWarningSeconds: 1.5
   portalOpenSeconds: 3
+  palmCloseSeconds: 6
+  palmCooldownSeconds: 20
   portalSunk: 0.25
   placePortalSeconds: 0.7
   palmUpSeconds: 1
@@ -125,9 +129,8 @@ MonoBehaviour:
   ultimateSeconds: 90
   ultimateKills: 15
   ultimateHoldSeconds: 0.5
-  ultimateRadius: 4
   ultimateBossShare: 0.35
-  ultimatePortalSeconds: 5
+  ultimatePortalSeconds: 3
   volume: 0.6
   adaptivePerformance: 1
   showPerformance: 0

@@ -8,7 +8,7 @@ namespace AulaZero
     /// <summary>
     /// Sitios por los que salen los zombis: puertas y ventanas de la sala, y portales en las paredes. El jugador los
     /// coloca manteniendo una pinza mientras apunta a una pared (sobre uno suyo, lo quita); si no hay ninguno suyo, se
-    /// eligen solos. Con la palma al cielo se cierran y se abren todos a la vez.
+    /// eligen solos. Con la palma al cielo se cierran todos unos segundos.
     /// </summary>
     public class PortalManager : MonoBehaviour
     {
@@ -25,11 +25,13 @@ namespace AulaZero
         Portal m_Last, m_ForBoss;
         LineRenderer m_Pointer;
         Material m_PointerMaterial;
-        float m_PinchTime, m_PalmTime, m_SuppressedUntil;
+        float m_PinchTime, m_PalmTime, m_SuppressedUntil, m_NextPalm;
         bool m_Open = true, m_PalmUsed;
 
         /// <summary>Falso mientras el jugador los tiene todos cerrados, o un momento después del ataque definitivo.</summary>
         public bool AreOpen => m_Open && Time.time >= m_SuppressedUntil;
+        /// <summary>Segundos que faltan para que se vuelvan a abrir solos.</summary>
+        public float ClosedSeconds => Mathf.Max(0f, m_SuppressedUntil - Time.time);
         public int Count => m_Portals.Count;
         public IReadOnlyList<Portal> Portals => m_Portals;
 
@@ -140,7 +142,7 @@ namespace AulaZero
             if (!RoomNavMesh.TryNearest(floor + normal * ExitDistance, ExitTolerance, out var exit) ||
                 !RoomNavMesh.ReachesPlayer(exit)) return false;
             exit.y = RoomModel.FloorY;
-            m_Portals.Add(Portal.Create(transform, material, kind, position, normal, exit, size));
+            m_Portals.Add(Portal.Create(transform, material, kind, floor, normal, exit, size));
             return true;
         }
 
@@ -153,8 +155,8 @@ namespace AulaZero
         // ---------------------------------------------------------------- uso
 
         /// <summary>
-        /// Elige un portal libre, sin repetir el último si hay otro. En la primera ronda, solo entre los más lejanos:
-        /// si están ocupados, se espera.
+        /// Elige un portal libre, sin repetir el último si hay otro. En la primera ronda, uno de los más
+        /// lejanos; si están ocupados, el siguiente, siempre que tampoco quede cerca.
         /// </summary>
         public bool TryPick(out Portal portal)
         {
@@ -163,8 +165,14 @@ namespace AulaZero
             var free = m_Portals.FindAll(p => !p.IsBusy);
             if (GameDirector.IsFirstRound && m_Portals.Count > 0)
             {
-                float far = m_Portals.Max(p => Away(p.Exit)) - GameSettings.Instance.farPortalMargin;
-                free.RemoveAll(p => Away(p.Exit) < far);
+                var settings = GameSettings.Instance;
+                float far = m_Portals.Max(p => Away(p.Exit));
+                free.RemoveAll(p => Away(p.Exit) < far * settings.farPortalShare);
+                if (free.Count > 0)
+                {
+                    float best = free.Max(p => Away(p.Exit));
+                    free.RemoveAll(p => Away(p.Exit) < best - settings.farPortalMargin);
+                }
             }
             if (free.Count > 1) free.Remove(m_Last);
             portal = free.Count > 0 ? free[Random.Range(0, free.Count)] : null;
@@ -194,7 +202,7 @@ namespace AulaZero
         public void SetOpen(bool open)
         {
             m_Open = open;
-            m_SuppressedUntil = 0f;
+            m_SuppressedUntil = m_NextPalm = 0f;
             if (!open) CloseAll();
         }
 
@@ -302,7 +310,18 @@ namespace AulaZero
             m_PalmUsed = Ultimate.UsesPalmUp || (m_PalmUsed && palm);
             m_PalmTime = playing && palm && !m_PalmUsed ? before + Time.deltaTime : 0f;
             if (before >= seconds || m_PalmTime < seconds) return;
-            SetOpen(!AreOpen);
+            if (!AreOpen) SetOpen(true);
+            else if (Time.time < m_NextPalm)
+            {
+                Sfx.PlayUi(Sound.Deny, 0.7f);
+                return;
+            }
+            else
+            {
+                // Se abren solos: si no, un gesto sin querer dejaría la partida sin zombis
+                Suppress(GameSettings.Instance.palmCloseSeconds);
+                m_NextPalm = Time.time + GameSettings.Instance.palmCooldownSeconds;
+            }
             Sfx.PlayUi(AreOpen ? Sound.Portal : Sound.Respawn, 0.7f);
         }
 

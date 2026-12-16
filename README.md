@@ -26,12 +26,12 @@ Proyecto para Meta Quest 3 (Unity 6000.5.0f1 + Meta XR SDK 210). Todo se prueba 
 | Mano en pistola y **golpe rápido hacia arriba**, como el retroceso (cualquier mano) | Disparo hacia donde se apuntaba antes del golpe. Para repetir, bajar la mano; un caminante muere con 2 aciertos | Clic izquierdo |
 | Juntar las dos manos abiertas, palmas hacia delante, y empujar | Rayo cargado: atraviesa a varios zombis | Mantener C y soltar |
 | Puño izquierdo levantado delante, sin la palma al cielo | Escudo: para los golpes de frente; la derecha sigue libre | Mantener G |
-| Con la barra llena, puño con la palma al cielo y abrir la mano | Ataque definitivo: explosión que limpia la sala | Mantener U y soltar |
+| Con la barra llena, puño con la palma al cielo y abrir la mano | Ataque definitivo: explosión que alcanza a todos los zombis del aula, estén donde estén (al jefe le quita el 35 %) | Mantener U y soltar |
 | **Tocar con el índice derecho el rótulo MENÚ de la muñeca izquierda** (mano izquierda relajada o abierta) | Abre el menú y lo deja fijo delante. Se cierra con *CERRAR* o tocando otra vez el rótulo | Botón MENÚ del inicio |
 | Mirarse la palma izquierda (no el puño) | Abre el menú encima de la mano; se cierra al girar la muñeca | Tab y clic |
 | Apuntar a una opción del menú y pellizcar con la derecha | La pulsa | Clic |
 | Apuntar a una pared y mantener la pinza, 0,7 s | Pone un portal; sobre uno ya puesto, lo quita | Tecla 4, apuntar y mantener el clic |
-| Palma abierta al cielo, 1 s | Cierra o abre todos los portales | Tecla 6 |
+| Palma abierta al cielo, 1 s | Cierra todos los portales 6 s; después se abren solos. Se puede repetir a los 20 s | Tecla 6 |
 
 Más teclas sin gafas: WASD y botón derecho del ratón para moverse y mirar; Intro pulsa el primer botón del panel; M cambia la malla (oculta, suave, completa, con nombres); 1 a 6, posturas de la mano derecha (con Mayús, de la izquierda).
 

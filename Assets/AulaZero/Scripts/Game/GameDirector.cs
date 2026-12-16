@@ -11,7 +11,7 @@ namespace AulaZero
     /// </summary>
     public class GameDirector : MonoBehaviour
     {
-        const float OvertimeSeconds = 20f;   // al acabarse el tiempo, lo que se espera a que caigan los últimos
+        const float OvertimeSeconds = 10f;   // al acabarse el tiempo, lo que se espera a que caigan los últimos
         const float ReplaceDegrees = 50f;    // si el jugador se gira tanto, el panel vuelve delante
 
         public ZombieSpawner spawner;
@@ -23,7 +23,7 @@ namespace AulaZero
 
         UiPanel m_Start, m_Results;
         float m_FreeStart, m_NextSpawn, m_PhaseEnd, m_ComboUntil, m_RespawnAt, m_LookAway;
-        bool m_BossPending;
+        bool m_BossPending, m_HasSpawned;
         string m_ResultText = "";
 
         public static bool IsRunning => s_Instance != null && s_Instance.Phase is GamePhase.Playing or GamePhase.Rest;
@@ -173,6 +173,7 @@ namespace AulaZero
             }
             Phase = GamePhase.Playing;
             m_FreeStart = Time.time;
+            m_HasSpawned = false;
             m_NextSpawn = Time.time + GameSettings.Instance.firstZombieDelay;
             hud.Announce("MODO LIBRE", 2f);
             Sfx.PlayUi(Sound.Horn, 0.8f);
@@ -239,6 +240,7 @@ namespace AulaZero
             Phase = GamePhase.Playing;
             m_PhaseEnd = Time.time + settings.waveSeconds;
             m_NextSpawn = Time.time + settings.firstZombieDelay;
+            m_HasSpawned = false;
             if (settings.gore < 3 && Wave > 1) blood.Clear();
             bool boss = Wave % settings.bossEveryWaves == 0;
             m_BossPending |= boss;
@@ -267,6 +269,7 @@ namespace AulaZero
                 hud.Announce($"HAS CAÍDO\nVuelves en {Mathf.CeilToInt(Mathf.Max(0f, wait))}", 0.2f);
                 if (wait > 0f) return;
                 Player.Instance.Revive();
+                m_HasSpawned = false;
                 m_NextSpawn = Time.time + GameSettings.Instance.firstZombieDelay;
                 Sfx.PlayUi(Sound.Respawn);
                 return;
@@ -288,22 +291,31 @@ namespace AulaZero
                     others = true;
                 }
                 // La oleada no acaba hasta que cae el jefe
-                if (!boss && (!others || Time.time >= m_PhaseEnd + OvertimeSeconds)) EndWave();
-                return;
+                if (!boss)
+                {
+                    if (!others || Time.time >= m_PhaseEnd + OvertimeSeconds) EndWave();
+                    return;
+                }
+                // y mientras tanto siguen saliendo los demás
             }
             Spawn();
         }
 
         void Spawn()
         {
-            if (Time.time < m_NextSpawn || !portals.AreOpen) return;
+            if (!portals.AreOpen) return;
+            // Con la sala vacía no se espera al siguiente turno
+            bool empty = m_HasSpawned && Zombie.AliveCount + spawner.Coming == 0;
+            if (Time.time < m_NextSpawn && !empty) return;
             bool boss = m_BossPending;
             if (!boss && Zombie.AliveCount + spawner.Coming >= MaxZombies) return;
             if (!spawner.Request(new ZombieOrder { type = boss ? ZombieType.Walker : spawner.RandomType(), boss = boss }))
             {
                 m_NextSpawn = Time.time + 0.5f;
+                m_HasSpawned = false;   // el reintento sí espera
                 return;
             }
+            m_HasSpawned = true;
             if (boss) m_BossPending = false;
             m_NextSpawn = Time.time + GameSettings.Instance.zombieInterval / (1f + (Level - 1) * GameSettings.Instance.spawnRatePerLevel);
         }

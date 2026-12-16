@@ -70,6 +70,7 @@ namespace AulaZero
         Action<Zombie> m_Finished;
         float m_StateTime, m_SpeedFactor, m_Flash, m_NextRoute, m_NextAttack, m_Reach, m_NextMoan;
         Vector3 m_EmergeFrom, m_EmergeTo;
+        float m_Closest, m_LastProgress;
         Crossing m_Crossing;
         readonly Vector3[] m_ClimbPath = new Vector3[4];
         int m_ClimbStep;
@@ -315,6 +316,8 @@ namespace AulaZero
         {
             Enter(ZombieState.Walking);
             m_NextRoute = 0f;
+            m_Closest = float.MaxValue;
+            m_LastProgress = Time.time;
             m_GoingToCross = m_GoingToHide = false;
             if (!RoomNavMesh.IsReady || !RoomNavMesh.TryNearest(transform.position, 0.6f, out var start)) return;
             m_Agent.enabled = true;
@@ -328,6 +331,13 @@ namespace AulaZero
             float distance = Flat(toPlayer).magnitude;
             Vector3 position;
             bool arrived = distance <= settings.zombieStopDistance;
+            if (distance < m_Closest - 0.2f) (m_Closest, m_LastProgress) = (distance, Time.time);
+            else if (m_Agent.enabled && Time.time - m_LastProgress > settings.zombieStuckSeconds)
+            {
+                // Atascado, ocuparía el sitio de otro: va derecho al jugador
+                m_Agent.enabled = false;
+                m_GoingToCross = m_GoingToHide = false;
+            }
 
             if (m_Agent.enabled && m_Agent.isOnNavMesh)
             {

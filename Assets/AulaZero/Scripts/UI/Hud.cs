@@ -136,6 +136,8 @@ namespace AulaZero
             m_Title.text = director.Mode == GameMode.Free ? "MODO LIBRE"
                 : director.Phase == GamePhase.Rest ? $"DESCANSO  {time}"
                 : seconds > 0 ? $"OLEADA {director.Wave}   {time}" : $"OLEADA {director.Wave}   ¡ACABA CON ELLOS!";
+            if (!portals.AreOpen && director.Phase == GamePhase.Playing)
+                m_Title.text += portals.ClosedSeconds > 0f ? $"\nPORTALES CERRADOS {Mathf.CeilToInt(portals.ClosedSeconds)}" : "\nPORTALES CERRADOS (palma al cielo: abrir)";
             m_Title.color = director.Phase == GamePhase.Playing && director.Mode == GameMode.Waves && seconds <= 10
                 ? new Color(1f, 0.35f, 0.3f) : Color.white;
             m_Score.text = $"{director.Score} puntos" + (director.Combo > 1 ? $"   COMBO x{director.Combo}" : "") + $"   Zombis {Zombie.AliveCount}";

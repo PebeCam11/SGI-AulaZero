@@ -61,9 +61,9 @@ namespace AulaZero
         [Tooltip("Zombis a la vez en la sala.")]
         [Range(0, 12)] public int maxZombies = 3;
         [Tooltip("Segundos desde que empieza la partida o la oleada hasta el primero.")]
-        [Range(0f, 30f)] public float firstZombieDelay = 2f;
+        [Range(0f, 30f)] public float firstZombieDelay = 1.5f;
         [Tooltip("Segundos entre uno y el siguiente.")]
-        [Range(0.5f, 30f)] public float zombieInterval = 4f;
+        [Range(0.5f, 30f)] public float zombieInterval = 2.5f;
         [Tooltip("Distancia mínima (m) al jugador al aparecer, si la sala lo permite.")]
         [Range(1f, 6f)] public float zombieMinSpawnDistance = 2.5f;
         [Tooltip("En la primera oleada, y al empezar el modo libre, salen solo por los portales más lejanos.")]
@@ -72,6 +72,10 @@ namespace AulaZero
         [Range(0f, 120f)] public float farStartSeconds = 30f;
         [Tooltip("Un portal vale como lejano si está como mucho estos metros más cerca que el más lejano.")]
         [Range(0f, 3f)] public float farPortalMargin = 0.5f;
+        [Tooltip("Si los más lejanos están ocupados, valen los que estén al menos a esta parte de su distancia.")]
+        [Range(0f, 1f)] public float farPortalShare = 0.7f;
+        [Tooltip("Segundos sin acercarse al jugador tras los que un zombi deja su ruta y va derecho.")]
+        [Range(2f, 30f)] public float zombieStuckSeconds = 8f;
 
         [Header("Zombis · cuerpo")]
         [Tooltip("Altura del zombi respecto a la del techo.")]
@@ -148,7 +152,7 @@ namespace AulaZero
         [Header("Partida")]
         public GameMode gameMode = GameMode.Waves;
         [Range(10f, 180f)] public float waveSeconds = 30f;
-        [Range(2f, 60f)] public float restSeconds = 8f;
+        [Range(2f, 60f)] public float restSeconds = 5f;
         [Tooltip("Dificultad de la primera oleada y del modo libre.")]
         [Range(1, 10)] public int startDifficulty = 1;
         [Tooltip("Por nivel de dificultad: aumento del ritmo de aparición.")]
@@ -164,8 +168,12 @@ namespace AulaZero
         [Tooltip("Portales en total que se buscan al detectar la sala, con las puertas y ventanas.")]
         [Range(0, 10)] public int autoPortals = 4;
         [Tooltip("Segundos de aviso (grieta, luz y gruñido) antes de abrirse.")]
-        [Range(0.5f, 6f)] public float portalWarningSeconds = 2f;
+        [Range(0.5f, 6f)] public float portalWarningSeconds = 1.5f;
         [Range(1f, 10f)] public float portalOpenSeconds = 3f;
+        [Tooltip("Segundos que los cierra la palma al cielo; después se abren solos.")]
+        [Range(1f, 30f)] public float palmCloseSeconds = 6f;
+        [Tooltip("Segundos desde que se cierran con la palma hasta que se puede repetir.")]
+        [Range(1f, 60f)] public float palmCooldownSeconds = 20f;
         [Tooltip("Parte del óvalo que queda bajo el suelo. Más, base más ancha y pegada al suelo.")]
         [Range(0f, 0.45f)] public float portalSunk = 0.25f;
         [Tooltip("Segundos de pinza apuntando a una pared para poner un portal.")]
@@ -233,11 +241,10 @@ namespace AulaZero
         [Range(1, 100)] public int ultimateKills = 15;
         [Tooltip("Segundos con el puño al cielo antes de poder abrir la mano.")]
         [Range(0.1f, 3f)] public float ultimateHoldSeconds = 0.5f;
-        [Range(1f, 15f)] public float ultimateRadius = 4f;
         [Tooltip("Parte de la vida que quita al jefe final.")]
         [Range(0f, 1f)] public float ultimateBossShare = 0.35f;
         [Tooltip("Segundos que quedan cerrados los portales.")]
-        [Range(0f, 20f)] public float ultimatePortalSeconds = 5f;
+        [Range(0f, 20f)] public float ultimatePortalSeconds = 3f;
 
         [Header("Sonido")]
         [Range(0f, 1f)] public float volume = 0.6f;
