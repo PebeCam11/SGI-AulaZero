@@ -182,7 +182,9 @@ namespace AulaZero
                 m_Aim.Clear();
                 return false;
             }
-            if (Recoil < settings.recoilDegrees || Vector3.Distance(state.palm, lowest.palm) > settings.recoilMaxMove) return false;
+            // Con un zombi encima se dispara con prisa: basta un golpe más corto
+            float needed = settings.recoilDegrees * (Zombie.AnyWithin(settings.closeRange) ? settings.closeRecoilShare : 1f);
+            if (Recoil < needed || Vector3.Distance(state.palm, lowest.palm) > settings.recoilMaxMove) return false;
             m_Recoiled = true;
             m_Peak = elevation;
             ShotRay = lowest.ray;

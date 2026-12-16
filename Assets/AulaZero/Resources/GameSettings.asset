@@ -118,6 +118,8 @@ MonoBehaviour:
   playerHealth: 100
   regenDelay: 4
   regenPerSecond: 4
+  killHeal: 0.05
+  bossHeal: 0.2
   damageMarkSeconds: 1.6
   respawnSeconds: 5
   gameMode: 1
@@ -146,6 +148,9 @@ MonoBehaviour:
   ceilingDripSeconds: 10
   shotDamage: 25
   aimAssistDegrees: 8
+  closeRange: 2
+  closeAssistDegrees: 35
+  closeRecoilShare: 0.7
   shotInterval: 0.2
   autoFire: 0
   autoFireInterval: 0.4

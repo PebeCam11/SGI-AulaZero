@@ -96,7 +96,7 @@ namespace AulaZero
                 AddGesture(1, UiShapes.Bolt(0.04f), new Color(0.4f, 0.85f, 1f), "RAYO", hands ? "Junta las manos,\nespera y empuja" : "Mantén C y suelta");
                 AddGesture(2, UiShapes.Crest(0.037f), new Color(0.45f, 1f, 0.6f), "ESCUDO", hands ? "Puño izquierdo\ndelante de ti" : "Mantén G");
                 AddGesture(3, UiShapes.Star(0.042f, 9), new Color(0.85f, 0.5f, 1f), "DEFINITIVO", hands ? "Puño al cielo\ny abre la mano" : "Mantén U y suelta");
-                m_Start.AddText(root, hands ? "Menú y pausa: toca MENÚ en tu muñeca izquierda, o mírate la palma" : "Tab: menú y pausa  ·  M: malla  ·  WASD y botón derecho: moverse",
+                m_Start.AddText(root, hands ? "Durante la partida, menú y pausa: toca MENÚ en tu muñeca izquierda o mírate la palma" : "Tab: menú y pausa en la partida  ·  M: malla  ·  WASD y botón derecho: moverse",
                     new Vector2(0f, -0.125f), TextAnchor.MiddleCenter, 0.023f).color = new Color(0.75f, 0.78f, 0.9f);
                 m_Start.AddButton(root, new Rect(-0.57f, -0.36f, 0.36f, 0.19f), "MODO LIBRE", () => Begin(GameMode.Free), null, null, 0.04f,
                     new Color(0.22f, 0.3f, 0.5f), () => $"Sin final  ·  Récord {RecordOf(GameMode.Free)}");
@@ -376,7 +376,9 @@ namespace AulaZero
             Kills++;
             int points = settings.killPoints * Level * Combo + (zombie.IsBoss ? settings.bossPoints : 0);
             Score += points;
-            hud.Popup(zombie.AimPoint(2) + Vector3.up * 0.15f, $"+{points}" + (Combo > 1 ? $"  x{Combo}" : ""), Combo > 1 || zombie.IsBoss);
+            float healed = Player.Instance.Heal(zombie.IsBoss ? settings.bossHeal : settings.killHeal);
+            hud.Popup(zombie.AimPoint(2) + Vector3.up * 0.15f, $"+{points}" + (Combo > 1 ? $"  x{Combo}" : "") +
+                      (healed >= 0.5f ? $"\n<color=#6BF285>+{healed:0} vida</color>" : ""), Combo > 1 || zombie.IsBoss);
             Sfx.PlayUi(Sound.Combo, 0.6f, 1f + 0.15f * (Combo - 1));
         }
 

@@ -30,7 +30,6 @@ namespace AulaZero
             public Vector3 from;
             public float born = -10f;
             public MeshRenderer arc;
-            public TextMesh label;
         }
 
         Transform m_Board, m_LifeFill;
@@ -48,8 +47,8 @@ namespace AulaZero
         public int ArrowCount { get; private set; }
         /// <summary>Marcas de daño a la vista.</summary>
         public int HitCount { get; private set; }
-        /// <summary>Lo que decía la última marca al recibir el golpe: nada si venía de delante.</summary>
-        public string HitLabel { get; private set; } = "";
+        /// <summary>Grados de la última marca: 0 arriba (delante), 90 a la derecha, ±180 abajo (detrás).</summary>
+        public float HitSide { get; private set; }
         public string Title => m_Title.text;
         public bool IsVisible => m_Board.gameObject.activeSelf;
 
@@ -74,18 +73,11 @@ namespace AulaZero
                 triangles = new[] { 0, 1, 2, 0, 2, 3 }
             };
             var arc = UiShapes.HitArc(HitRadius, HitRadius + 0.035f, 60f);
-            for (int i = 0; i < m_Hits.Length; i++)
-            {
-                m_Hits[i] = new HitMark { arc = UiShapes.Create("Marca de daño", transform, arc, Color.red, 10), label = Text(transform, 0.04f, Vector3.zero) };
-                m_Hits[i].label.fontStyle = FontStyle.Bold;
-            }
+            for (int i = 0; i < m_Hits.Length; i++) m_Hits[i] = new HitMark { arc = UiShapes.Create("Marca de daño", transform, arc, Color.red, 10) };
             m_Board.gameObject.SetActive(false);
         }
 
         void Start() => Player.Instance.Hurt += OnHurt;
-
-        static string SideName(float side) =>
-            Mathf.Abs(side) > 130f ? "¡DETRÁS!" : Mathf.Abs(side) < 40f ? "" : side < 0f ? "IZQUIERDA" : "DERECHA";
 
         void OnHurt(DamageInfo info)
         {
@@ -102,7 +94,7 @@ namespace AulaZero
                 if (other.born < mark.born) mark = other;
             }
             (mark.from, mark.born) = (from, Time.time);
-            HitLabel = SideName(Player.SideOf(from));
+            HitSide = Player.SideOf(from);
         }
 
         static TextMesh Text(Transform parent, float height, Vector3 position)
@@ -232,7 +224,6 @@ namespace AulaZero
                 float t = (Time.time - mark.born) / Mathf.Max(0.01f, seconds);
                 bool show = visible && t < 1f;
                 mark.arc.enabled = show;
-                mark.label.gameObject.SetActive(show);
                 if (!show) continue;
                 HitCount++;
                 // La dirección está fija en la sala: al girarse, la marca se mueve hasta quedar arriba
@@ -241,10 +232,6 @@ namespace AulaZero
                 mark.arc.transform.SetPositionAndRotation(head.TransformPoint(Vector3.forward * HitDistance), head.rotation * Quaternion.Euler(0f, 0f, -side));
                 mark.arc.transform.localScale = Vector3.one * pop;
                 mark.arc.sharedMaterial.color = new Color(1f, 0.12f, 0.08f, alpha);
-                mark.label.text = SideName(side);
-                var way = Quaternion.Euler(0f, 0f, -side) * Vector3.up;
-                mark.label.transform.SetPositionAndRotation(head.TransformPoint(new Vector3(way.x * HitRadius * 0.45f, way.y * HitRadius * 0.78f, HitDistance)), head.rotation);
-                mark.label.color = new Color(1f, 0.45f, 0.4f, alpha);
             }
         }
 

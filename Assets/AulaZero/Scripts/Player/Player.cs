@@ -89,6 +89,15 @@ namespace AulaZero
         public static float SideOf(Vector3 direction) => Vector3.SignedAngle(
             Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up), Vector3.ProjectOnPlane(direction, Vector3.up), Vector3.up);
 
+        /// <summary>Recupera una parte de la vida total. Devuelve los puntos que ha ganado.</summary>
+        public float Heal(float share)
+        {
+            if (!IsAlive) return 0f;
+            float before = Health, full = GameSettings.Instance.playerHealth;
+            Health = Mathf.Min(full, Health + full * share);
+            return Health - before;
+        }
+
         /// <summary>Vida completa.</summary>
         public void Revive()
         {

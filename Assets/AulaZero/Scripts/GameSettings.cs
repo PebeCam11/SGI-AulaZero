@@ -161,6 +161,10 @@ namespace AulaZero
         [Range(0f, 20f)] public float regenDelay = 4f;
         [Tooltip("Vida recuperada por segundo.")]
         [Range(0f, 50f)] public float regenPerSecond = 4f;
+        [Tooltip("Parte de la vida que se recupera al eliminar un zombi.")]
+        [Range(0f, 1f)] public float killHeal = 0.05f;
+        [Tooltip("Y al eliminar al jefe final.")]
+        [Range(0f, 1f)] public float bossHeal = 0.2f;
         [Tooltip("Segundos que se ve la marca roja que dice de qué lado ha venido un golpe; 0 la quita.")]
         [Range(0f, 5f)] public float damageMarkSeconds = 1.6f;
         [Tooltip("En modo libre, segundos desde que muere hasta que reaparece.")]
@@ -217,6 +221,12 @@ namespace AulaZero
         [Range(1f, 200f)] public float shotDamage = 25f;
         [Tooltip("Grados alrededor de la línea de tiro en los que también se acierta.")]
         [Range(0f, 20f)] public float aimAssistDegrees = 8f;
+        [Tooltip("Distancia (m) al jugador desde la que un zombi cuenta como cercano: la ayuda crece hasta la de cerca.")]
+        [Range(0.5f, 4f)] public float closeRange = 2f;
+        [Tooltip("Grados de ayuda con los zombis pegados al jugador.")]
+        [Range(0f, 60f)] public float closeAssistDegrees = 35f;
+        [Tooltip("Con un zombi cerca, parte del golpe hacia arriba que basta para disparar.")]
+        [Range(0.3f, 1f)] public float closeRecoilShare = 0.7f;
         [Tooltip("Segundos mínimos entre disparos con el gesto.")]
         [Range(0.05f, 2f)] public float shotInterval = 0.2f;
         [Tooltip("Dispara solo mientras se apunta, sin hacer el gesto.")]

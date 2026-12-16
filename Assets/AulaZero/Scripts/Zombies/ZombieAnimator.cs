@@ -171,8 +171,8 @@ namespace AulaZero
                 Bend(torso, 34f);
                 Bend(head, -34f, m_HeadTilt);
                 Arms(-125f, 14f, -38f, 10f);
-                Bend(armL, -118f, 38f);
-                Bend(armR, -118f, -38f);
+                Bend(armL, -118f, -38f);
+                Bend(armR, -118f, 38f);
                 Legs(-112f, -96f, 128f, 116f);
                 Bend(jaw, 42f);
             }

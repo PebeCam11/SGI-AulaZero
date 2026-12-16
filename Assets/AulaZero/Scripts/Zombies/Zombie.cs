@@ -169,6 +169,19 @@ namespace AulaZero
             ? transform.position + Vector3.up * (Height * 0.16f) + transform.forward * (Height * 0.22f * index)
             : transform.position + Vector3.up * (Height * (0.5f + 0.2f * index));
 
+        /// <summary>El punto está dentro del cuerpo: de cerca, la mano se mete en él.</summary>
+        public bool Contains(Vector3 point) => (m_Collider.ClosestPoint(point) - point).sqrMagnitude < 0.0001f;
+
+        /// <summary>Distancia al jugador por el suelo.</summary>
+        public float Away => Flat(Player.FloorPosition - transform.position).magnitude;
+
+        /// <summary>Hay alguno vivo a menos de esa distancia del jugador.</summary>
+        public static bool AnyWithin(float distance)
+        {
+            foreach (var zombie in s_Active) if (zombie.IsAlive && zombie.Away < distance) return true;
+            return false;
+        }
+
         // ---------------------------------------------------------------- aparición
 
         /// <summary>Se levanta del suelo. finished se llama cuando ya se puede volver a usar.</summary>

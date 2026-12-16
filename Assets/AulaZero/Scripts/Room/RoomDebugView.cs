@@ -130,9 +130,11 @@ namespace AulaZero
             realPlanes.HideMesh = true;
             Shader.SetGlobalFloat(s_FillAlpha, m_Settings.debugFillAlpha);
             Shader.SetGlobalFloat(s_EdgeAlpha, m_Settings.debugEdgeAlpha);
-            foreach (var plane in m_Planes) plane.SetActive(visible && (labels || RoomModel.ScanMesh == null));
+            // Al salir de Play algunos ya se han destruido
+            foreach (var plane in m_Planes) if (plane != null) plane.SetActive(visible && (labels || RoomModel.ScanMesh == null));
             foreach (var (text, _) in m_Labels)
             {
+                if (text == null) continue;
                 text.gameObject.SetActive(labels);
                 WorldText.SetHeight(text, m_Settings.debugLabelHeight);
             }

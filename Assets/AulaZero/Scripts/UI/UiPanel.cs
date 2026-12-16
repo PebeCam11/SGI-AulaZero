@@ -33,7 +33,7 @@ namespace AulaZero
             public Material material;
             public Action action;
             public Func<bool> selected;
-            public Color color;
+            public Color color, hover;
             public float flash, grow;
         }
 
@@ -141,7 +141,8 @@ namespace AulaZero
                 AddValue(holder, caption, Vector2.down * (rect.height * 0.22f), TextAnchor.MiddleCenter, 0.021f).color = new Color(1f, 1f, 1f, 0.85f);
             }
             if (value != null) m_Values.Add((text, value));
-            m_Buttons.Add(new Button { rect = rect, holder = holder, text = text, material = back.sharedMaterial, action = action, selected = selected, color = color ?? s_Button });
+            m_Buttons.Add(new Button { rect = rect, holder = holder, text = text, material = back.sharedMaterial, action = action, selected = selected, color = color ?? s_Button,
+                hover = color.HasValue ? Color.Lerp(color.Value, Color.white, 0.3f) : s_Hover });
         }
 
         // ---------------------------------------------------------------- usar
@@ -182,7 +183,7 @@ namespace AulaZero
                 button.grow = Mathf.MoveTowards(button.grow, button == m_Hovered ? 1f : 0f, Time.unscaledDeltaTime * 10f);
                 button.holder.localScale = Vector3.one * (1f + 0.08f * button.grow);
                 var idle = button.selected != null && button.selected() ? s_Selected : button.color;
-                button.material.color = Color.Lerp(Color.Lerp(idle, s_Hover, button.grow), s_Pressed, button.flash);
+                button.material.color = Color.Lerp(Color.Lerp(idle, button.hover, button.grow), s_Pressed, button.flash);
             }
             foreach (var (text, value) in m_Values) if (text.gameObject.activeInHierarchy) text.text = value();
         }

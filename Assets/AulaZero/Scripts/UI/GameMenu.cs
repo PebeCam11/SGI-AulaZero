@@ -241,7 +241,8 @@ namespace AulaZero
             float dt = Time.unscaledDeltaTime;
             var settings = GameSettings.Instance;
             // Con las dos manos juntas o el ataque definitivo en la mano no se abre
-            bool free = RoomModel.IsReady && hand.State.tracked && !ChargedBeam.IsCharging && !Ultimate.UsesPalmUp;
+            // ni fuera de la partida: la pantalla de inicio ya tiene su botón
+            bool free = RoomModel.IsReady && GameDirector.IsRunning && hand.State.tracked && !ChargedBeam.IsCharging && !Ultimate.UsesPalmUp;
             if (UpdateBadge(free && hand.Pose is not (HandPose.Fist or HandPose.Pistol), dt))
             {
                 if (IsOpen) Close(); else Open(true);

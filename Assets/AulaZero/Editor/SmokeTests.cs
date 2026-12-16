@@ -359,6 +359,7 @@ namespace AulaZero.EditorTests
             HandSimulator.SetPosture(false, Posture.Pistol);
             HandSimulator.AimAt = null;
 
+            Check("la primera oleada, solo caminantes", Spawner.TypeCount == 1 && Spawner.NextType() == ZombieType.Walker, Spawner.TypeCount);
             var hud = Object.FindAnyObjectByType<Hud>();
             int arrows = 0, seen = 0, opened = 0, near = 0;
             float Away(Portal p) => Vector3.Distance(Player.FloorPosition, p.Exit);
@@ -394,6 +395,8 @@ namespace AulaZero.EditorTests
             var until = Until(() => Director.Wave == 2, 5f);
             while (until.MoveNext()) yield return 0f;
             Check("siguiente oleada, más difícil", Director.Wave == 2 && !GameDirector.IsFirstRound && GameDirector.SpeedFactor > 1f && GameDirector.HealthFactor > 1f);
+
+            Check("con más tipos de zombis", Spawner.TypeCount == 3, Spawner.TypeCount);
 
             float bossAway = 0f, bossLimit = 0f;
             Action<Portal> watchBoss = p =>
@@ -436,6 +439,33 @@ namespace AulaZero.EditorTests
             while (wait.MoveNext()) yield return 0f;
             Check("pausa", GameDirector.IsPaused && Mathf.Approximately(Time.time, frozen) && !Powers.Allowed);
             Director.SetPaused(false);
+
+            // De qué lado viene el daño
+            Settings.regenDelay = 0f;
+            foreach (var (name, degrees) in new[] { ("de frente", 0f), ("por la derecha", 90f), ("por detrás", 180f), ("por la izquierda", -90f) })
+            {
+                yield return Settings.damageMarkSeconds + 0.1f;
+                var from = Quaternion.Euler(0f, degrees, 0f) * Vector3.ProjectOnPlane(Head.forward, Vector3.up).normalized;
+                Player.Instance.TakeDamage(new DamageInfo(1f, Head.position, -from));
+                yield return 0.05f;
+                Check($"marca de daño {name}", hud.HitCount == 1 && Mathf.Abs(Mathf.DeltaAngle(hud.HitSide, degrees)) < 5f, $"{hud.HitCount}, {hud.HitSide:0}°");
+            }
+            yield return Settings.damageMarkSeconds + 0.1f;
+            Check("la marca se quita sola", hud.HitCount == 0);
+
+            // Eliminar zombis cura
+            (Settings.regenPerSecond, Settings.healthPerLevel) = (0f, 0f);
+            Player.Instance.TakeDamage(new DamageInfo(60f, Head.position, Head.forward));
+            float weak = Player.Instance.Health;
+            Kill(Spawn(ZombieType.Walker, Player.FloorPosition + Vector3.forward));
+            Check("un zombi da el 5 % de la vida", Mathf.Abs(Player.Instance.Health - weak - 5f) < 0.01f, Player.Instance.Health - weak);
+            weak = Player.Instance.Health;
+            Kill(Spawn(ZombieType.Walker, Player.FloorPosition + Vector3.forward, true));
+            Check("el jefe, el 20 %", Mathf.Abs(Player.Instance.Health - weak - 20f) < 0.01f, Player.Instance.Health - weak);
+            Player.Instance.Revive();
+            Kill(Spawn(ZombieType.Walker, Player.FloorPosition + Vector3.forward));
+            Check("sin pasar del máximo", Player.Instance.HealthShare == 1f);
+            Settings.regenPerSecond = 4f;
 
             Player.Instance.TakeDamage(new DamageInfo(9999f, Head.position, Head.forward));
             yield return 0.2f;
@@ -495,6 +525,27 @@ namespace AulaZero.EditorTests
             HandSimulator.Click = false;
             Check("muere con dos", !zombie.IsAlive);
             HandSimulator.AimAt = null;
+
+            // De cerca: dentro del cuerpo, al lado y, de lejos, sin regalar nada
+            Zombie.RemoveAll();
+            Settings.zombieSpeed = 0.1f;
+            var close = Spawn(ZombieType.Walker, Player.FloorPosition + way * 1f);
+            yield return Settings.zombieRiseSeconds + 0.2f;
+            health = close.Health;
+            FingerGun.Shoot(new Ray(close.AimPoint(0), way));
+            Check("acierta con la mano dentro del zombi", close.Health < health, close.Health);
+            health = close.Health;
+            var tip = Player.FloorPosition + Vector3.up * 1.1f + way * 0.45f;
+            var wide = Quaternion.Euler(0f, 28f, 0f);
+            FingerGun.Shoot(new Ray(tip, wide * (close.AimPoint(0) - tip).normalized));
+            Check("de cerca ayuda a apuntar", close.Health < health, close.Health);
+            Zombie.RemoveAll();
+            zombie = Spawn(ZombieType.Walker, Player.FloorPosition + way * Mathf.Min(2.6f, free - 0.3f));
+            yield return Settings.zombieRiseSeconds + 0.2f;
+            health = zombie.Health;
+            FingerGun.Shoot(new Ray(tip, wide * (zombie.AimPoint(0) - tip).normalized));
+            Check("de lejos hay que apuntar", zombie.Away < Settings.closeRange || zombie.Health == health, $"a {zombie.Away:0.0} m");
+            Zombie.RemoveAll();
 
             // Rayo cargado
             var beam = Object.FindAnyObjectByType<ChargedBeam>();
@@ -601,7 +652,7 @@ namespace AulaZero.EditorTests
             Check("sale del portal", Zombie.Active.Count == 1 && Zombie.Active[0].State == ZombieState.Emerging);
             Zombie.RemoveAll();
 
-            // Los cuatro tipos llegan, cada uno a su manera
+            // Todos los tipos llegan, cada uno a su manera
             var colors = new HashSet<Color>();
             foreach (ZombieType type in Enum.GetValues(typeof(ZombieType)))
             {
@@ -621,11 +672,12 @@ namespace AulaZero.EditorTests
                 var zombie = Spawn(type, from);
                 colors.Add(Settings.zombieTypes[(int)type].color);
                 var states = new HashSet<ZombieState>();
-                bool inside = false;
+                bool inside = false, warned = false;
                 float highest = 0f, end = Time.time + 40f;
                 while (zombie.State != ZombieState.Attacking && Time.time < end)
                 {
                     states.Add(zombie.State);
+                    warned |= zombie.State == ZombieState.Jumping && zombie.JumpStage < 0f && Object.FindObjectsByType<JumpFx>().Any(fx => fx.IsVisible);
                     highest = Mathf.Max(highest, zombie.transform.position.y - RoomModel.FloorY);
                     if (zombie.State == ZombieState.Walking) inside |= InsideFurniture(zombie.transform.position + Vector3.up * 0.3f);
                     yield return 0f;
@@ -634,12 +686,28 @@ namespace AulaZero.EditorTests
                 Check($"{type} no atraviesa muebles", !inside);
                 if (found && climbs) Check("el trepador se sube al mueble", states.Contains(ZombieState.Climbing), $"{highest:0.00} m");
                 if (found && jumps) Check("el saltador lo salta", states.Contains(ZombieState.Jumping), $"{highest:0.00} m");
+                if (found && jumps) Check("y el aro avisa de dónde cae", warned && Object.FindObjectsByType<JumpFx>().All(fx => !fx.IsVisible));
                 if (!special) Check($"{type} va por el suelo", highest < 0.05f, highest);
                 Kill(zombie);
                 yield return Settings.zombieDeathSeconds + 0.1f;
                 Check($"{type} vuelve al almacén", Zombie.Active.Count == 0);
             }
-            Check("cada tipo con su color", colors.Count == 4);
+            Check("cada tipo con su color", colors.Count == Settings.zombieTypes.Length, colors.Count);
+
+            // Cuanto más avanzan las oleadas, más tipos; los nuevos se anuncian y salen primero
+            int types = 0;
+            bool more = true, first = true;
+            for (int wave = 1; wave <= 5; wave++)
+            {
+                string news = Spawner.StartWave(wave);
+                more &= Spawner.TypeCount > types;
+                types = Spawner.TypeCount;
+                if (wave > 1) first &= news.Contains(Settings.zombieTypes[(int)Spawner.NextType()].name);
+            }
+            Check("cada oleada trae tipos nuevos", more && types == Settings.zombieTypes.Length, types);
+            Check("que salen los primeros", first);
+            Spawner.StartWave(0);
+            Check("y van saliendo todos", Enumerable.Range(0, types).Select(_ => Spawner.NextType()).Distinct().Count() == types);
 
             Settings.gameMode = GameMode.Waves;
             Check("en oleadas no saltan hasta la 4", !GameDirector.CanJump);
@@ -677,12 +745,12 @@ namespace AulaZero.EditorTests
             Settings.hideChance = 0f;
 
             // Solo los tipos activos
-            for (int i = 0; i < 4; i++) Settings.zombieTypes[i].active = i == (int)ZombieType.Crawler;
+            for (int i = 0; i < types; i++) Settings.zombieTypes[i].active = i == (int)ZombieType.Crawler;
             Check("se respetan los tipos activos", Enumerable.Range(0, 20).All(_ => Spawner.NextType() == ZombieType.Crawler));
 
             // Aguante: muchos a la vez, reutilizados
             StandAt(home);
-            for (int i = 0; i < 4; i++) Settings.zombieTypes[i].active = true;
+            for (int i = 0; i < types; i++) Settings.zombieTypes[i].active = true;
             (Settings.maxZombies, Settings.zombieInterval, Settings.firstZombieDelay) = (6, 0.5f, 0f);
             int before = Spawner.CreatedCount, most = 0;
             Director.Begin(GameMode.Free);
@@ -737,9 +805,13 @@ namespace AulaZero.EditorTests
 
         static IEnumerator<float> Menu()
         {
-            BeginQuiet();
             var menu = Object.FindAnyObjectByType<GameMenu>();
-            IEnumerator<float> wait;
+            if (Director.Phase != GamePhase.Start) Director.ToggleGame();
+            HandSimulator.SetPosture(true, Posture.PalmToFace);
+            var wait = Real(Settings.menuPalmSeconds + 0.5f);
+            while (wait.MoveNext()) yield return 0f;
+            Check("en la pantalla de inicio no hay menú de muñeca", Director.Phase == GamePhase.Start && !GameMenu.IsOpen && !menu.BadgePosition.HasValue);
+            BeginQuiet();
             HandSimulator.SetPosture(true, Posture.Fist);
             wait = Real(Settings.menuPalmSeconds + 0.4f);
             while (wait.MoveNext()) yield return 0f;
@@ -760,8 +832,19 @@ namespace AulaZero.EditorTests
                 while (wait.MoveNext()) yield return 0f;
                 if (open) Check("y se queda abierto sin mirar la palma", GameMenu.IsOpen);
             }
+            // Con el menú abierto todo se queda quieto
+            var (way, free) = FaceOpenSpace();
+            var walker = Spawn(ZombieType.Walker, Player.FloorPosition + way * Mathf.Min(3f, free - 0.4f));
+            yield return Settings.zombieRiseSeconds + 0.3f;
             GameMenu.OpenInFront();
             yield return 0f;
+            yield return 0f;
+            var (place, pose, clock) = (walker.transform.position, walker.GetComponent<ZombieAnimator>().legL.localRotation, Time.time);
+            wait = Real(1f);
+            while (wait.MoveNext()) yield return 0f;
+            Check("con el menú abierto el juego se pausa", GameDirector.IsPaused && Time.time == clock);
+            Check("los zombis se quedan quietos", walker.State == ZombieState.Walking && walker.transform.position == place &&
+                walker.GetComponent<ZombieAnimator>().legL.localRotation == pose, walker.State);
             menu.Panel.TryFind("CERRAR", out var close);
             HandSimulator.AimAt = close;
             wait = Real(0.3f);
@@ -771,6 +854,9 @@ namespace AulaZero.EditorTests
             while (wait.MoveNext()) yield return 0f;
             HandSimulator.Click = false;
             Check("el botón CERRAR lo cierra", !GameMenu.IsOpen);
+            yield return 0.5f;
+            Check("y el juego sigue", !GameDirector.IsPaused && Time.time > clock + 0.4f && walker.transform.position != place);
+            Zombie.RemoveAll();
             HandSimulator.AimAt = null;
             HandSimulator.SetPosture(true, Posture.PalmToFace);
             wait = Real(Settings.menuPalmSeconds + 0.4f);

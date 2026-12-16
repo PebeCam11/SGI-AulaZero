@@ -143,12 +143,13 @@ namespace AulaZero
                 }
             }
 
+            // El color de los vértices, al contrario que el del material, no lo convierte Unity
             public Mesh Build(Func<Vector2, Color> color)
             {
                 var mesh = new Mesh();
                 mesh.SetVertices(m_Points);
                 mesh.SetTriangles(m_Triangles, 0);
-                mesh.SetColors(m_Points.ConvertAll(point => color(point)));
+                mesh.SetColors(m_Points.ConvertAll(point => color(point).linear));
                 return mesh;
             }
         }
